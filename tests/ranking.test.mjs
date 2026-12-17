@@ -56,3 +56,41 @@ test("unknown recliners cannot satisfy a requirement", () => {
   );
   assert.equal(rank(show, map, { ...prefs, crowd: 10 }), undefined);
 });
+test("a painted back section never falls back to open front rows", () => {
+  const cinema = prepare({
+    layout: {
+      seats: ["A1", "A2", "B1", "B2"].map((id, i) => ({
+        id,
+        row: Math.floor(i / 2),
+        column: i % 2,
+        x: (i % 2) * 10,
+        width: 10,
+        height: 10,
+        status: i < 2 ? "A" : "R",
+      })),
+    },
+    runs: [["A1", "A2"]],
+  });
+  for (const brush of [1, 2]) {
+    const cells = [...prefs.cells];
+    for (const id of ["B1", "B2"]) cells[cinema.byId.get(id).cell] = brush;
+    assert.equal(rank(show, cinema, { ...prefs, cells }), undefined);
+  }
+});
+test("a group cannot spill into a blank seat, even with preference weight zero", () => {
+  const cells = [...prefs.cells];
+  cells[map.byId.get("2").cell] = 1;
+  const options = { ...prefs, cells, weights: [100, 0, 0, 0, 0] };
+  assert.equal(rank(show, map, options), undefined);
+  cells[map.byId.get("3").cell] = 2;
+  const matches = rank(show, map, options).groups;
+  assert.deepEqual(
+    matches.map((g) => g.group.map((s) => s.id)),
+    [["2", "3"]],
+  );
+});
+test("switching to a preset ignores the previous custom exclusions", () => {
+  assert.ok(
+    rank(show, map, { ...prefs, zone: "anywhere", cells: Array(192).fill(3) }),
+  );
+});

@@ -69,6 +69,9 @@ export function rank(show, map, p) {
     (p.recline === "require" && !room.recliner)
   )
     return;
+  const custom = p.zone === "custom";
+  // Painting only Avoid excludes those cells. Positive marks define the entire allowed area.
+  const painted = custom && p.cells.some((value) => value === 1 || value === 2);
   const groups = [];
   for (const run of map.runs) {
     for (let i = 0; i <= run.length - p.party; i++) {
@@ -81,7 +84,8 @@ export function rank(show, map, p) {
             (p.sides && s.side) ||
             (p.front && s.front) ||
             (p.behind && s.behind) ||
-            p.cells[s.cell] === 3,
+            (custom && p.cells[s.cell] === 3) ||
+            (painted && p.cells[s.cell] !== 1 && p.cells[s.cell] !== 2),
         )
       )
         continue;
@@ -90,10 +94,7 @@ export function rank(show, map, p) {
       const seat = Math.round(average((s) => s.quality));
       if (seat < p.minSeat) continue;
       let fit = 100;
-      if (p.zone === "custom")
-        fit = average(
-          (s) => [p.cells.includes(1) ? 20 : 75, 100, 65, 0][p.cells[s.cell]],
-        );
+      if (painted) fit = average((s) => (p.cells[s.cell] === 1 ? 100 : 65));
       if (p.zone === "center")
         fit = average((s) =>
           Math.max(0, 100 - 200 * Math.hypot(s.offset - 0.5, s.depth - 0.55)),

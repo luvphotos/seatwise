@@ -23,7 +23,7 @@ Open [localhost:4173](http://127.0.0.1:4173). On Windows, activate the environme
 
 1. Change the example ZIP code (10001) to yours. Pick a radius. The movie menu updates from nearby reserved-seat listings.
 2. Choose a movie and party size. Select theater chains on **Search**, or use **Choose locations** to pick individual theaters.
-3. Pick a preset or use **Draw zones**. Ideal areas score highest. Acceptable areas are a fallback. Blank areas stay eligible. Avoid areas rule out a group if even one person would sit there.
+3. Pick a preset or use **Draw zones**. Paint Ideal or Acceptable to limit the whole group to those areas. Blank seats are excluded, even if that leaves no matches. If you paint only Avoid, the rest of the auditorium stays eligible.
 4. Choose **Find seats**. The first matches appear while other maps load. **Check all remaining** searches the rest of the listings. **Show all** controls how many finished matches appear on the page.
 5. Drag **Columns** to fit up to six maps across, depending on the screen width. Collapse the filters for more room. Use the split-view buttons to pick screenings, then open **Compare** in the toolbar.
 

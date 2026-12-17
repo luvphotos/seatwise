@@ -745,6 +745,14 @@ function table(rows) {
   );
 }
 function emptySearchMessage() {
+  if (
+    prefs.zone === "custom" &&
+    candidates.length &&
+    [...maps.values()].some((m) => m.layout) &&
+    prefs.cells.some((v) => v === 1 || v === 2)
+  ) {
+    return "No group fits entirely inside your painted zones with these filters. Try expanding the area or searching other dates.";
+  }
   if (!prefs.formats?.length || prefs.includeBackups)
     return "Try a different movie, expand the radius or change your seat preferences.";
   const label = esc(prefs.formats.join(" or "));
@@ -1107,7 +1115,7 @@ $("draw").onclick = () => {
   const draft = [...cells];
   modal(
     "Draw your seating zones",
-    '<p>Paint the areas you like. Ideal gets priority, acceptable is a fallback, and avoid is always excluded. Blank areas remain eligible.</p><div class="segments" id="brush"><button class="active">Ideal</button><button>Acceptable</button><button>Avoid</button><button>Erase</button></div><div class="screen">SCREEN</div><div id="canvasGrid">' +
+    '<p>Every seat in your group must be inside Ideal or Acceptable. Blank areas are excluded. If you only paint Avoid, all other areas stay open.</p><div class="segments" id="brush"><button class="active">Ideal</button><button>Acceptable</button><button>Avoid</button><button>Erase</button></div><div class="screen">SCREEN</div><div id="canvasGrid">' +
       draft
         .map(
           (v, i) =>
@@ -1153,8 +1161,9 @@ $("draw").onclick = () => {
   };
   $("apply").onclick = () => {
     cells = draft;
-    setZone("custom");
+    setZone(cells.some(Boolean) ? "custom" : "anywhere");
     $("modal").close();
+    if ($("filters").reportValidity()) search(false, false, true);
   };
 };
 $("quick").onclick = () => {
