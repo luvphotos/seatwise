@@ -1,4 +1,4 @@
-import { formatGroups, matchesFormats } from "./formats.mjs";
+import { formatGroups, matchesFormats, popular } from "./formats.mjs";
 import {
   initFilters,
   showSection,
@@ -140,6 +140,8 @@ const bookmarks = stored("bookmarks", {}),
 $("savedCount").textContent = favorites.size;
 $("cols").value = stored("cols", 3);
 $("zip").value = stored("zip", "10001");
+$("radius").value = stored("radius", "5");
+if (!$("radius").value) $("radius").value = "5";
 $("start").min = $("end").min = $("start").value = $("end").value = today;
 const brand = (s) =>
   s.name.match(
@@ -279,6 +281,16 @@ function choices() {
     .join("");
   $("brands").innerHTML = chipButtons(unique(rows.map(brand)));
   const groups = formatGroups(rows);
+  const offered = groups.flatMap(([, tags]) => tags);
+  const missing = popular.filter((tag) => !offered.includes(tag));
+  $("missingFormats").textContent =
+    missing.length && rows.length
+      ? "Not listed within " +
+        $("radius").value +
+        " mi for these dates: " +
+        missing.join(", ") +
+        "."
+      : "";
   $("moreFormats").hidden = groups.length < 2;
   $("formats").innerHTML = groups
     .map(
@@ -344,6 +356,7 @@ async function listings(initial = false) {
     theaters: all("#theaters :checked").map((t) => t.value),
   };
   $("go").disabled = true;
+  $("missingFormats").textContent = "";
   $("movie").innerHTML = option("Loading movies…", "");
   const task = (async () => {
     try {
@@ -401,6 +414,7 @@ async function listings(initial = false) {
 }
 for (const id of ["zip", "radius", "start", "end"])
   $(id).onchange = () => {
+    if (id === "radius") save("radius", $("radius").value);
     if ($("end").value < $("start").value) $("end").value = $("start").value;
     if ($("zip").checkValidity() && $("start").value && $("end").value)
       listings().catch(() => {});
@@ -520,6 +534,7 @@ async function search(refresh = false, initial = false) {
     updatePriority();
     activeShow = catalog.find((s) => s.movieTitle === $("movie").value);
     save("zip", $("zip").value);
+    save("radius", $("radius").value);
     save("movie", $("movie").value);
     document.body.classList.remove("opened");
     onlySaved = false;
@@ -613,6 +628,7 @@ $("reset").onclick = () => {
   labels();
   clearPriority();
   $("zip").value = zip;
+  localStorage.removeItem("radius");
   $("start").value = $("end").value = today;
   $("party").value = 2;
   setZone("anywhere");

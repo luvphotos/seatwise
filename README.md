@@ -47,7 +47,7 @@ The room score can't tell you whether a recliner is worn out or a screen has a b
 
 - The Python server requests US showtimes and maps from Fandango's website endpoints. They can change, and some screenings don't have a usable map. Seatwise is independent of Fandango. Check the provider's terms before running a public service.
 - Listings are cached on the server for five minutes and seat maps for 45 seconds. The browser keeps checked maps on screen until you search or refresh. Open a map to see when it was checked. Refresh requests fresh maps in batches. Nothing is held or purchased here.
-- ZIP lookup uses Zippopotam.us. The optional location button uses OpenStreetMap's Nominatim to find a ZIP. Distances are from the ZIP center. The browser stores your last ZIP, movie, saved screenings and layout settings locally.
+- ZIP lookup uses Zippopotam.us. The optional location button uses OpenStreetMap's Nominatim to find a ZIP. Distances are from the ZIP center. The browser stores your last ZIP, radius, movie, saved screenings and layout settings locally.
 - Quick search recognizes simple phrases locally, such as “AMC, 3 seats, center, prefer recliners.” For free-form requests, set `OPENAI_API_KEY` in the server environment before starting it. You can also set `SEATWISE_MODEL`. With a key configured, submitting the quick search box sends that text to OpenAI. Review the filled filters before searching. Keep the server local, especially with a key configured.
 
 ## Working on the code
