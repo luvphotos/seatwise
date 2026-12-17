@@ -1262,3 +1262,8 @@ td .formatBadges {
 #priorityHint:empty {
   display: none;
 }
+
+.formatBadges .picked {
+  color: var(--blue);
+  background: var(--pale);
+}

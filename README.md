@@ -29,7 +29,7 @@ Open [localhost:4173](http://127.0.0.1:4173). On Windows, activate the environme
 
 Open **Priorities** to set your search dates (up to 14 days). If Friday and Saturday both work but Saturday afternoon is ideal, search both dates and pick Saturday on the calendar. Enter your preferred start-time window and choose any formats you like. Shows that match the most preferences come first.
 
-**Only show** makes a time window or format choice required. Selecting Infinity Vision and RPX matches either one. A screening with both labels appears once and gets the same format credit as a screening with one. IMAX includes IMAX with Laser and IMAX 70mm.
+Use **Only show starts in this window** to require the time range. Formats filter results by default. Pick Dolby Cinema alone to include Dolby screenings with or without Infinity Vision certification. Enable **Include other formats as backups** to keep alternatives. Selecting Infinity Vision and RPX matches either one. A screening with both labels appears once and gets the same format credit as a screening with one. IMAX includes IMAX with Laser and IMAX 70mm.
 
 For a quieter showing, open **Advanced** and lower the maximum unavailable percentage. A seat can be held or blocked, so that number is only an estimate of how full the room will be.
 

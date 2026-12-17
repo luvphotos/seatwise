@@ -183,12 +183,12 @@
             <div class="filterGroup">
               <div class="formatPicker">
                 <div class="line">
-                  <b>Preferred formats</b
+                  <b>Screen formats</b
                   ><button class="link" type="button" id="clearFormats" hidden>
                     Clear all
                   </button>
                 </div>
-                <p>Any selected format gets priority.</p>
+                <p>Show any of the formats you pick. Leave blank for all.</p>
                 <div id="formats"></div>
                 <p id="missingFormats"></p>
                 <button
@@ -203,8 +203,8 @@
                 </button>
               </div>
               <label class="strict" hidden
-                ><input type="checkbox" id="strictFormat" />Only show selected
-                formats</label
+                ><input type="checkbox" id="includeBackups" />Include other
+                formats as backups</label
               >
             </div>
             <p id="priorityHint" aria-live="polite"></p>

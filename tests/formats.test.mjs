@@ -28,3 +28,15 @@ test("a family includes all variants but its specific chips stay precise", () =>
     "Dolby Cinema",
   ]);
 });
+test("Dolby alone includes dual-certified shows but not Infinity alone or Atmos", () => {
+  const catalog = [
+    ["Infinity Vision", "Dolby Cinema"],
+    ["Infinity Vision"],
+    ["Dolby Cinema"],
+    ["Dolby Atmos"],
+  ];
+  assert.deepEqual(
+    catalog.map((formats) => matchesFormats({ formats }, ["Dolby Cinema"])),
+    [true, false, true, false],
+  );
+});

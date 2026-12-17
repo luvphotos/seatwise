@@ -158,7 +158,7 @@ function toggleChips(id) {
     if (e.target.tagName === "BUTTON") {
       e.target.classList.toggle("active");
       labels();
-      if (id === "formats") reprioritize();
+      if (id === "formats") applyFormats();
     }
   };
 }
@@ -182,8 +182,18 @@ function labels() {
 $("clearFormats").onclick = () => {
   all("#formats .active").forEach((b) => b.classList.remove("active"));
   labels();
-  reprioritize();
+  applyFormats();
 };
+$("includeBackups").onchange = applyFormats;
+let formatTimer;
+function applyFormats() {
+  clearTimeout(formatTimer);
+  reprioritize();
+  formatTimer = setTimeout(() => {
+    if (listingKey === key() && $("filters").checkValidity())
+      search(false, false, true);
+  }, 250);
+}
 const preferenceHits = new Map();
 function priorityOrder(a, b) {
   return preferenceHits.get(b.id).length - preferenceHits.get(a.id).length;
@@ -218,7 +228,7 @@ function updatePriority() {
     Number(options.formats.length > 0);
   for (const [id, enabled] of [
     ["strictTime", hasTime],
-    ["strictFormat", options.formats.length > 0],
+    ["includeBackups", options.formats.length > 0],
   ]) {
     $(id).parentElement.hidden = !enabled;
     if (!enabled) $(id).checked = false;
@@ -245,7 +255,7 @@ function updatePriority() {
           " of " +
           candidates.length +
           " current showtimes fit all priorities before seat checks."
-        : "Choose Find seats to check the full search. Other showtimes stay available unless you choose Only show.";
+        : "No current showtimes fit every priority. Try different dates or adjust your filters.";
   page = 1;
 }
 function reprioritize() {
@@ -268,7 +278,7 @@ $("preferredDate").onchange = () => {
 for (const id of ["earliest", "latest"]) $(id).oninput = reprioritize;
 function clearPriority() {
   $("preferredDate").value = $("earliest").value = $("latest").value = "";
-  $("strictTime").checked = $("strictFormat").checked = false;
+  $("strictTime").checked = $("includeBackups").checked = false;
   for (const b of all("#formats button.active")) {
     b.classList.remove("active");
     b.setAttribute("aria-pressed", "false");
@@ -276,7 +286,10 @@ function clearPriority() {
   $("clearFormats").hidden = true;
   reprioritize();
 }
-$("clearPriority").onclick = clearPriority;
+$("clearPriority").onclick = () => {
+  clearPriority();
+  applyFormats();
+};
 updatePriority();
 function choices() {
   const rows = catalog.filter((s) => s.movieTitle === $("movie").value);
@@ -355,7 +368,7 @@ async function listings(initial = false) {
   const previous = {
     brands: selected("brands"),
     formats: selected("formats"),
-    strictFormat: $("strictFormat").checked,
+    includeBackups: $("includeBackups").checked,
     theaters: all("#theaters :checked").map((t) => t.value),
   };
   $("go").disabled = true;
@@ -392,7 +405,7 @@ async function listings(initial = false) {
             b.classList.toggle("active", previous[id].includes(b.textContent));
         for (const t of all("#theaters input"))
           t.checked = previous.theaters.includes(t.value);
-        $("strictFormat").checked = previous.strictFormat;
+        $("includeBackups").checked = previous.includeBackups;
         labels();
         updatePriority();
       }
@@ -474,7 +487,7 @@ function preferences() {
 }
 function matches() {
   const brands = selected("brands"),
-    formats = selected("formats"),
+    formats = prefs.formats,
     theaters = all("#theaters :checked").map((t) => t.value);
   const fits = (items, x) => !items.length || items.includes(x);
   return catalog
@@ -482,7 +495,7 @@ function matches() {
       (s) =>
         s.movieTitle === $("movie").value &&
         fits(brands, brand(s)) &&
-        (!$("strictFormat").checked || matchesFormats(s, formats)) &&
+        (prefs.includeBackups || matchesFormats(s, formats)) &&
         fits(theaters, s.name) &&
         (!$("strictTime").checked ||
           inWindow(s.time, $("earliest").value, $("latest").value)) &&
@@ -520,7 +533,8 @@ function banner() {
     esc(s?.runtime) +
     "</div></div></div>";
 }
-async function search(refresh = false, initial = false) {
+async function search(refresh = false, initial = false, keepPanel = false) {
+  clearTimeout(formatTimer);
   const seq = ++sequence;
   busy = false;
   request?.abort();
@@ -535,13 +549,15 @@ async function search(refresh = false, initial = false) {
     if ($("latest").value && $("earliest").value > $("latest").value)
       throw Error("The start time must be before the end time.");
     prefs = preferences();
+    prefs.formats = selected("formats");
+    prefs.includeBackups = $("includeBackups").checked;
     candidates = matches();
     updatePriority();
     activeShow = catalog.find((s) => s.movieTitle === $("movie").value);
     save("zip", $("zip").value);
     save("radius", $("radius").value);
     save("movie", $("movie").value);
-    document.body.classList.remove("opened");
+    if (!keepPanel) document.body.classList.remove("opened");
     onlySaved = false;
     page = 1;
     hidden.clear();
@@ -623,6 +639,7 @@ $("refresh").onclick = () => {
   search(true);
 };
 $("reset").onclick = () => {
+  clearTimeout(formatTimer);
   const zip = $("zip").value;
   HTMLFormElement.prototype.reset.call($("filters"));
   $("clearTheaters").click();
@@ -673,10 +690,20 @@ const observer = new IntersectionObserver(
   { rootMargin: "250px" },
 );
 function badges(r) {
+  const picked = (f) =>
+    prefs.formats?.length && matchesFormats({ format: f }, prefs.formats);
   return (
     '<div class="formatBadges">' +
-    (r.formats ?? [r.format])
-      .map((f) => '<span class="badge">' + esc(f) + "</span>")
+    [...(r.formats ?? [r.format])]
+      .sort((a, b) => Number(picked(b)) - Number(picked(a)))
+      .map(
+        (f) =>
+          '<span class="badge' +
+          (picked(f) ? " picked" : "") +
+          '">' +
+          esc(f) +
+          "</span>",
+      )
       .join("") +
     "</div>"
   );
@@ -715,6 +742,44 @@ function table(rows) {
       )
       .join("") +
     "</tbody></table>"
+  );
+}
+function emptySearchMessage() {
+  if (!prefs.formats?.length || prefs.includeBackups)
+    return "Try a different movie, expand the radius or change your seat preferences.";
+  const label = esc(prefs.formats.join(" or "));
+  if (!candidates.length)
+    return (
+      "No " +
+      label +
+      " showtimes match these filters. Try other theaters or dates."
+    );
+  const checked = [...maps.values()].filter((m) => m.layout);
+  if (!checked.length)
+    return "No seat maps could be checked for " + label + ". Try refreshing.";
+  const largest = checked.reduce(
+    (best, m) => m.runs.reduce((n, run) => Math.max(n, run.length), best),
+    0,
+  );
+  const reason =
+    largest < prefs.party
+      ? largest === 0
+        ? "No open seats were listed."
+        : "The largest available group was " +
+          largest +
+          (largest === 1 ? " seat." : " seats.")
+      : "Try relaxing your seating requirements in Advanced or changing your seat zones.";
+  return (
+    "Checked " +
+    checked.length +
+    " " +
+    label +
+    " seat " +
+    (checked.length === 1 ? "map" : "maps") +
+    " for " +
+    prefs.party +
+    (prefs.party === 1 ? " seat. " : " seats together. ") +
+    reason
   );
 }
 function render() {
@@ -787,6 +852,9 @@ function render() {
     " of " +
     candidates.length +
     " showtimes" +
+    (prefs.formats?.length && !prefs.includeBackups
+      ? " · " + esc(prefs.formats.join(" or "))
+      : "") +
     (failed ? " · " + failed + " failed" : "") +
     (missing ? " · " + missing + " without maps" : "") +
     (heat ? " · Heatmap on" : "") +
@@ -797,7 +865,7 @@ function render() {
     '<div class="grid">' + items.map(card).join("") + "</div>";
   observer.disconnect();
   $("results").innerHTML = !rows.length
-    ? `<div class="empty"><h2>${busy ? "Checking seat maps…" : view === "Compare" ? "Choose screenings to compare" : onlySaved ? "No saved matches in this search" : "No matches yet"}</h2><p>${busy ? "Results appear as soon as seats are found." : view === "Compare" ? "Use the split-view icon on a result in Grid view." : onlySaved ? "Bookmark a screening in Explore, or reopen its movie and dates." : remaining ? "Check more showtimes below or relax your filters." : "Try a different movie, expand the radius or change your seat preferences."}</p></div>`
+    ? `<div class="empty"><h2>${busy ? "Checking seat maps…" : view === "Compare" ? "Choose screenings to compare" : onlySaved ? "No saved matches in this search" : "No matches yet"}</h2><p>${busy ? "Results appear as soon as seats are found." : view === "Compare" ? "Use the split-view icon on a result in Grid view." : onlySaved ? "Bookmark a screening in Explore, or reopen its movie and dates." : remaining ? "Check more showtimes below or relax your filters." : emptySearchMessage()}</p></div>`
     : view === "Table"
       ? table(rows)
       : view === "List"
