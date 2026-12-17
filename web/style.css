@@ -8,18 +8,20 @@
     "Segoe UI",
     sans-serif;
   color-scheme: dark;
-  --ink: light-dark(#192239, #eef1fa);
-  --blue: light-dark(#4943de, #b4b0ff);
-  --action: light-dark(#4943de, #6156df);
-  --muted: light-dark(#637089, #a9b6ce);
-  --line: light-dark(#e2e6ee, #2b3449);
-  --outline: light-dark(#dce0e9, #3b465f);
-  --pale: light-dark(#eeefff, #302e57);
-  --navy: light-dark(#111c34, #0c162a);
-  --surface: light-dark(white, #171e2e);
-  --track: light-dark(#ebedf4, #0e1422);
+  --ink: light-dark(#10161f, #e1e5eb);
+  --blue: light-dark(#075ed4, #489fff);
+  --action: light-dark(#075ed4, #0665df);
+  --muted: light-dark(#536275, #99a3b1);
+  --line: light-dark(#e2e6ee, #24282e);
+  --outline: light-dark(#dce0e9, #333940);
+  --pale: light-dark(#e4f0ff, #08264a);
+  --navy: light-dark(#080e16, #030507);
+  --surface: light-dark(white, #0d0f12);
+  --track: light-dark(#e8edf3, #040506);
+  --field: light-dark(white, #080a0d);
+  --selected: light-dark(white, #092648);
   color: var(--ink);
-  background: light-dark(#f5f6fa, #0f1420);
+  background: light-dark(#f3f6fa, #020304);
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -42,7 +44,7 @@ a {
   font: inherit;
   color: inherit;
   min-width: 0;
-  accent-color: var(--blue);
+  accent-color: light-dark(#0869de, #1682fa);
 }
 button,
 a {
@@ -61,7 +63,7 @@ select,
 textarea {
   border: 1px solid var(--outline);
   border-radius: 9px;
-  background: var(--surface);
+  background: var(--field);
   padding: 9px 11px;
 }
 button:hover,
@@ -74,7 +76,7 @@ button:disabled {
   cursor: default;
 }
 :focus-visible {
-  outline: 3px solid #8da5ff;
+  outline: 3px solid #1689ff;
   outline-offset: 2px;
 }
 svg {
@@ -102,7 +104,7 @@ header {
   position: sticky;
   top: 0;
   z-index: 6;
-  background: var(--surface);
+  background: light-dark(white, #060709);
   height: 68px;
   border-bottom: 1px solid var(--line);
   padding: 0 28px;
@@ -151,8 +153,8 @@ nav .active {
 #quick {
   margin-left: auto;
   color: var(--blue);
-  border-color: light-dark(#d8d6ff, #4c477d);
-  background: light-dark(#f5f5ff, #272646);
+  border-color: light-dark(#afceff, #1a4678);
+  background: light-dark(#f0f7ff, #06172b);
 }
 .shell {
   display: flex;
@@ -346,8 +348,8 @@ details b {
 }
 .segments .active {
   color: var(--blue);
-  background: var(--surface);
-  box-shadow: 0 1px 4px #15204618;
+  background: var(--selected);
+  box-shadow: 0 1px 4px #00000032;
 }
 #zones {
   margin-top: -6px;
@@ -370,7 +372,7 @@ details b {
   padding: 13px 18px;
 }
 .primary:hover {
-  background: light-dark(#3330bc, #7166ec);
+  background: light-dark(#004db5, #096cec);
   color: white;
 }
 #go {
@@ -466,12 +468,15 @@ footer,
 .card {
   background: var(--surface);
   min-width: 0;
-  border-radius: 15px;
+  border-radius: 12px;
   border: 1px solid var(--line);
-  box-shadow: 0 3px 7px #17244305;
+  box-shadow: 0 3px 7px #0000000a;
   overflow: hidden;
   content-visibility: auto;
   contain-intrinsic-size: auto 350px;
+}
+.card:hover {
+  border-color: light-dark(#84b8f4, #214e80);
 }
 .head,
 .tail {
@@ -499,18 +504,19 @@ footer,
   padding: 4px 7px;
   border-radius: 6px;
   white-space: nowrap;
-  background: var(--pale);
-  color: light-dark(#4845b8, #c2beff);
+  background: light-dark(#e8edf3, #1c2025);
+  color: light-dark(#37475a, #bcc4cd);
 }
 .match {
-  background: light-dark(#dbf8ed, #123e39);
-  color: light-dark(#00664e, #65f3c5);
+  background: var(--pale);
+  color: light-dark(#0058c5, #61b0ff);
   font-size: 12px;
 }
 .map {
   position: relative;
   display: block;
-  background: var(--navy);
+  background:
+    radial-gradient(ellipse at top, #127bff12, transparent 68%), var(--navy);
   overflow: hidden;
   width: 100%;
   border: none;
@@ -522,7 +528,7 @@ footer,
 }
 .map:hover {
   color: white;
-  background: #162440;
+  background-color: #060d15;
 }
 .map canvas {
   width: 100%;
@@ -644,10 +650,10 @@ dialog {
   max-width: min(92vw, 760px);
   width: 100%;
   color: inherit;
-  box-shadow: 0 20px 100px #0e173d33;
+  box-shadow: 0 20px 100px #00000045;
 }
 dialog::backdrop {
-  background: #09152e88;
+  background: #000000ac;
   backdrop-filter: blur(4px);
 }
 #content > * {
@@ -684,23 +690,23 @@ dialog::backdrop {
   aspect-ratio: 1.4;
   padding: 0;
   border: 0;
-  background: light-dark(#e7ebf3, #34415b);
+  background: light-dark(#e7ebf3, #2c333b);
   border-radius: 4px;
 }
 #canvasGrid [data-v="1"] {
-  background: #35d6a4;
+  background: #168aff;
 }
 #canvasGrid [data-v="2"] {
-  background: #ffd36a;
+  background: #efa32e;
 }
 #canvasGrid [data-v="3"] {
-  background: #ff817b;
+  background: #e74444;
 }
 .screen {
   text-align: center;
   letter-spacing: 5px;
   font-size: 11px;
-  border-top: 2px solid #949bbb;
+  border-top: 2px solid #6b7a8a;
   padding: 8px;
 }
 .mobile,
@@ -762,7 +768,7 @@ dialog::backdrop {
     z-index: 5;
     width: min(100%, 360px);
     height: calc(100dvh - 58px);
-    box-shadow: 0 0 0 100vw #15204166;
+    box-shadow: 0 0 0 100vw #000000a6;
   }
   .opened aside {
     display: block;
@@ -829,7 +835,7 @@ dialog::backdrop {
 
 .skeleton div {
   height: 330px;
-  border-radius: 15px;
+  border-radius: 12px;
   background: linear-gradient(
     var(--surface) 22%,
     var(--track) 22% 70%,
@@ -848,7 +854,7 @@ dialog.wide #content .map {
   background: transparent;
 }
 .tools .segments .active {
-  background: var(--surface);
+  background: var(--selected);
 }
 .tools #heat.active {
   background: var(--pale);
@@ -974,4 +980,25 @@ dialog.wide #content .map {
   #priorityLabel {
     max-width: 54px;
   }
+}
+input[type="range"] {
+  appearance: none;
+  height: 20px;
+  border: 0;
+  background: linear-gradient(var(--outline), var(--outline)) center / 100% 4px no-repeat;
+  cursor: pointer;
+}
+input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: light-dark(#0869de, #1682fa);
+}
+input[type="range"]::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: none;
+  background: light-dark(#0869de, #1682fa);
 }

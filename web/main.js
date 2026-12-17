@@ -1,6 +1,6 @@
 import { weekdays, periods, areaFor, preferredLabels } from "./priorities.mjs";
 import { prepare, rank, roomScore } from "./ranking.mjs";
-import { draw } from "./maps.js";
+import { draw, seatColors } from "./maps.js";
 const $ = (id) => document.getElementById(id),
   all = (s) => [...document.querySelectorAll(s)];
 const icon = (name, size = 17) =>
@@ -897,7 +897,7 @@ function inspect(r) {
     r.name,
     `<p>${day(r.date)} · ${r.displayTime} · ${esc(r.format)} · ${esc(r.address)}</p>
  <div class="map"><canvas id="big"></canvas></div>
- <div class="legend"><button class="link" id="wide">Expand</button><span style="--c:#38d9a5">Your group</span><span style="--c:#b6c9ed">Available</span><span style="--c:#394966">Unavailable</span><span style="--c:#efb972">Accessible / companion</span><button class="link" id="colors">Toggle heatmap</button></div>
+ <div class="legend"><button class="link" id="wide">Expand</button><span style="--c:${seatColors.chosen}">Your group</span><span style="--c:${seatColors.available}">Available</span><span style="--c:${seatColors.unavailable}">Unavailable</span><span style="--c:${seatColors.accessible}">Accessible / companion</span><button class="link" id="colors">Toggle heatmap</button></div>
  <p id="peek">Point to a seat to see its score. Select an available seat to see its best group.</p>
  <div class="line"><select aria-label="Matching seat groups" id="group">${r.groups.map((g, i) => option(groupLabel(g.group) + " · " + Math.round(g.score) + "% match", i)).join("")}</select>${link(r)}</div>
  <div class="scoreline" id="breakdown"></div><p>${esc(r.amenities)} · ${Math.round(r.busy)}% unavailable · Checked ${new Date(r.map.checked * 1000).toLocaleTimeString()}</p>

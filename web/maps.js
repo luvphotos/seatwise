@@ -1,3 +1,10 @@
+export const seatColors = {
+  chosen: "#118aff",
+  available: "#8292a5",
+  unavailable: "#292f37",
+  accessible: "#d7953d",
+};
+
 // Use the original map bounds in the expanded view. Thumbnails crop only empty margins.
 const backgrounds = new WeakMap();
 export function draw(canvas, r, heat, full = false, group = r.group) {
@@ -43,13 +50,13 @@ export function draw(canvas, r, heat, full = false, group = r.group) {
     }
   }
   if (!art || !backgrounds.get(layout)?.naturalWidth) {
-    c.strokeStyle = "#94aacb";
+    c.strokeStyle = "#3c78b1";
     c.beginPath();
     c.moveTo(w * 0.25, 12);
     c.quadraticCurveTo(w * 0.5, 4, w * 0.75, 12);
     c.stroke();
     c.textAlign = "center";
-    c.fillStyle = "#a9bad5";
+    c.fillStyle = "#8093a7";
     c.font = "8px system-ui";
     c.fillText("S C R E E N", w / 2, 22);
   }
@@ -69,16 +76,16 @@ export function draw(canvas, r, heat, full = false, group = r.group) {
       sw = s.width * scale,
       sh = s.height * scale;
     c.fillStyle = chosen
-      ? "#44f1bd"
+      ? seatColors.chosen
       : !available
-        ? "#394966"
+        ? seatColors.unavailable
         : s.accessible
-          ? "#efb972"
+          ? seatColors.accessible
           : heat
             ? "hsl(" + Math.round(s.quality * 1.65) + " 75% 60%)"
-            : "#b6c9ed";
+            : seatColors.available;
     if (chosen) {
-      c.shadowColor = "#40efbc";
+      c.shadowColor = seatColors.chosen;
       c.shadowBlur = 8;
     }
     c.beginPath();
@@ -91,12 +98,17 @@ export function draw(canvas, r, heat, full = false, group = r.group) {
     );
     c.fill();
     c.shadowBlur = 0;
+    if (chosen) {
+      c.strokeStyle = "#8aceff";
+      c.lineWidth = Math.min(1.4, sw * 0.11);
+      c.stroke();
+    }
     if (full && sw > 13 && sh > 10) {
       c.font =
         "600 " +
         Math.min(11, sw / (s.id.length * 0.83), sh * 0.55) +
         "px system-ui";
-      c.fillStyle = available ? "#152341" : "#acbbd3";
+      c.fillStyle = available ? "#05080b" : "#abb4bd";
       c.textAlign = "center";
       c.textBaseline = "middle";
       c.fillText(s.id, a + sw / 2, b + sh / 2);
