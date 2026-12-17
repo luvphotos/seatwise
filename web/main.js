@@ -1,3 +1,4 @@
+import { weekdays, periods, areaFor, preferredLabels } from "./priorities.mjs";
 import { prepare, rank, roomScore } from "./ranking.mjs";
 import { draw } from "./maps.js";
 const $ = (id) => document.getElementById(id),
@@ -156,8 +157,100 @@ function labels() {
     : selected("brands").join(", ") || "All";
   $("formatLabel").textContent = selected("formats").join(", ") || "All";
 }
+const preferenceHits = new Map();
+function priorityOrder(a, b) {
+  return preferenceHits.get(b.id).length - preferenceHits.get(a.id).length;
+}
+function priorityTag(show) {
+  const labels = preferenceHits.get(show.id);
+  if (!labels?.length) return "";
+  return (
+    '<div class="priorityTag">' +
+    icon("arrow-up", 13) +
+    "<span>" +
+    esc(labels.join(" · ")) +
+    "</span></div>"
+  );
+}
+
+function updatePriority() {
+  const options = {
+    days: selected("preferredDays"),
+    times: selected("preferredTimes"),
+    place: $("preferredPlace").value.trim(),
+  };
+  const summary = [...options.days, ...options.times, options.place]
+    .filter(Boolean)
+    .join(" · ");
+  $("priorityLabel").textContent = summary || "Any";
+  $("priorityLabel").title = summary;
+  $("clearPriority").hidden = !summary;
+  preferenceHits.clear();
+  for (const s of candidates)
+    preferenceHits.set(s.id, preferredLabels(s, options));
+  const total =
+    Number(!!options.days.length) +
+    Number(!!options.times.length) +
+    Number(!!options.place);
+  const full = candidates.filter(
+    (s) => preferenceHits.get(s.id).length === total,
+  ).length;
+  $("priorityHint").textContent =
+    !total || !candidates.length
+      ? ""
+      : full
+        ? full +
+          " of " +
+          candidates.length +
+          " showtimes fit all priorities before seat checks."
+        : "No exact matches in the current search. Partial matches still come first.";
+  page = 1;
+}
+function reprioritize() {
+  updatePriority();
+  if (activeShow) render();
+}
+for (const [id, values] of [
+  ["preferredDays", weekdays],
+  ["preferredTimes", periods],
+]) {
+  const ranges = ["5 AM – noon", "Noon – 5 PM", "5 PM – 10 PM", "10 PM – 5 AM"];
+  $(id).innerHTML = values
+    .map(
+      (v, i) =>
+        '<button type="button" aria-pressed="false" title="' +
+        (id === "preferredTimes" ? ranges[i] : v) +
+        '">' +
+        v +
+        "</button>",
+    )
+    .join("");
+  $(id).onclick = (e) => {
+    if (e.target.tagName !== "BUTTON") return;
+    e.target.setAttribute("aria-pressed", e.target.classList.toggle("active"));
+    reprioritize();
+  };
+}
+$("preferredPlace").oninput = reprioritize;
+function clearPriority() {
+  $("preferredPlace").value = "";
+  for (const b of all("#priorities button.active")) {
+    b.classList.remove("active");
+    b.setAttribute("aria-pressed", "false");
+  }
+  reprioritize();
+}
+$("clearPriority").onclick = clearPriority;
+updatePriority();
 function choices() {
   const rows = catalog.filter((s) => s.movieTitle === $("movie").value);
+  $("areas").innerHTML = unique([
+    ...rows.map((s) => areaFor(s.address)),
+    ...rows.map((s) => s.name),
+  ])
+    .filter(Boolean)
+    .map((v) => option(v))
+    .join("");
   chips("brands", unique(rows.map(brand)));
   chips("formats", unique(rows.map((s) => s.format)).sort());
   $("theaters").innerHTML = unique(rows.map((s) => s.name))
@@ -384,6 +477,7 @@ async function search(refresh = false, initial = false) {
       throw Error("The start time must be before the end time.");
     prefs = preferences();
     candidates = matches();
+    updatePriority();
     activeShow = catalog.find((s) => s.movieTitle === $("movie").value);
     save("zip", $("zip").value);
     save("movie", $("movie").value);
@@ -421,6 +515,7 @@ async function load(refresh = false, count = 36) {
   try {
     const ids = candidates
       .filter((s) => !maps.has(s.id))
+      .sort(priorityOrder)
       .slice(0, count)
       .map((s) => s.id);
     if (!ids.length) return;
@@ -469,7 +564,12 @@ $("refresh").onclick = () => {
 };
 $("reset").onclick = () => {
   const zip = $("zip").value;
-  $("filters").reset();
+  HTMLFormElement.prototype.reset.call($("filters"));
+  all("#brands .active, #formats .active").forEach((button) =>
+    button.classList.remove("active"),
+  );
+  labels();
+  clearPriority();
   $("zip").value = zip;
   $("start").value = $("end").value = today;
   $("party").value = 2;
@@ -507,7 +607,7 @@ const observer = new IntersectionObserver(
 );
 function card(r) {
   return `<article class="card" data-id="${esc(r.id)}">
- <div class="head"><div class="line"><h3 title="${esc(r.name)}">${esc(r.name)}</h3>${button("save", "Save this screening", "bookmark", favorites.has(r.id))}</div>
+ <div class="head">${priorityTag(r)}<div class="line"><h3 title="${esc(r.name)}">${esc(r.name)}</h3>${button("save", "Save this screening", "bookmark", favorites.has(r.id))}</div>
  <div class="meta">${day(r.date)} · <b>${r.displayTime}</b><span class="distance"> · ${r.miles} mi</span></div></div>
  <button class="map" data-action="open" aria-label="View seats at ${esc(r.name)}"><canvas></canvas><span class="zoom">${icon("maximize-2", 14)}</span></button>
  <div class="tail"><div class="line"><strong>${esc(groupLabel(r.group))}</strong><span class="match">${Math.round(r.score)}% match</span></div>
@@ -535,7 +635,7 @@ function table(rows) {
     rows
       .map(
         (r) =>
-          `<tr data-id="${esc(r.id)}"><td>${esc(r.name)} · ${r.miles} mi</td><td>${day(r.date)} · ${r.displayTime}</td><td>${esc(r.format)}</td><td><button class="link" data-action="open">${esc(groupLabel(r.group))}</button></td><td>${r.seat}</td><td>${r.room}</td><td>${Math.round(r.busy)}%</td><td>${Math.round(r.score)}%</td><td>${link(r)}</td></tr>`,
+          `<tr data-id="${esc(r.id)}"><td>${priorityTag(r)}${esc(r.name)} · ${r.miles} mi</td><td>${day(r.date)} · ${r.displayTime}</td><td>${esc(r.format)}</td><td><button class="link" data-action="open">${esc(groupLabel(r.group))}</button></td><td>${r.seat}</td><td>${r.room}</td><td>${Math.round(r.busy)}%</td><td>${Math.round(r.score)}%</td><td>${link(r)}</td></tr>`,
       )
       .join("") +
     "</tbody></table>"
@@ -563,6 +663,7 @@ function render() {
     .sort(
       (a, b) =>
         Number(pins.has(b.id)) - Number(pins.has(a.id)) ||
+        priorityOrder(a, b) ||
         order(a, b) ||
         b.score - a.score,
     );
@@ -627,7 +728,13 @@ function render() {
         ? '<div class="list">' + rows.map(card).join("") + "</div>"
         : view === "Calendar"
           ? unique(rows.map((r) => r.date))
-              .sort()
+              .sort(
+                (a, b) =>
+                  priorityOrder(
+                    rows.find((r) => r.date === a),
+                    rows.find((r) => r.date === b),
+                  ) || a.localeCompare(b),
+              )
               .map(
                 (d) =>
                   '<h2 class="day">' +
@@ -636,7 +743,10 @@ function render() {
                   grid(
                     rows
                       .filter((r) => r.date === d)
-                      .sort((a, b) => time(a).localeCompare(time(b))),
+                      .sort(
+                        (a, b) =>
+                          priorityOrder(a, b) || time(a).localeCompare(time(b)),
+                      ),
                   ),
               )
               .join("")

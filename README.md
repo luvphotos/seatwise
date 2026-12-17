@@ -27,6 +27,8 @@ Open [localhost:4173](http://127.0.0.1:4173). On Windows, activate the environme
 4. Choose **Find seats**. The first matches appear while other maps load. **Check all remaining** searches the rest of the listings. **Show all** controls how many finished matches appear on the page.
 5. Drag **Columns** to fit up to six maps across, depending on the screen width. Collapse the filters for more room. Use the split-view buttons to pick screenings, then open **Compare** in the toolbar.
 
+If Saturday afternoon in Manhattan would be ideal but Friday works too, search both days and open **Show these first**. Choose **Sat**, **Afternoon** (noon to before 5 PM) and **Manhattan**. Seatwise checks those showings first and labels the preferences each one meets. Partial matches and other options stay in the results. Your date range, radius and required filters still apply.
+
 For a quieter showing, open **Advanced preferences** and lower the maximum unavailable percentage. A seat can be held or blocked, so that number is only an estimate of how full the room will be.
 
 ## What the scores mean

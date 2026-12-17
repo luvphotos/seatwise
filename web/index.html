@@ -129,6 +129,46 @@
             ><button type="button" data-zone="back">Back</button
             ><button type="button" data-zone="aisle">Aisle</button>
           </div>
+          <details id="priorities">
+            <summary>
+              <i data-i="arrow-up"></i>Show these first<small id="priorityLabel"
+                >Any</small
+              >
+            </summary>
+            <p>
+              Move favorites to the top without hiding other results. Your dates
+              and filters still apply.
+            </p>
+            <b>Days</b>
+            <div
+              id="preferredDays"
+              class="chips"
+              role="group"
+              aria-label="Preferred days"
+            ></div>
+            <b>Time of day</b>
+            <div
+              id="preferredTimes"
+              class="chips"
+              role="group"
+              aria-label="Preferred times"
+            ></div>
+            <label
+              >Preferred area or theater
+              <input
+                id="preferredPlace"
+                list="areas"
+                placeholder="Manhattan, ZIP or theater"
+                maxlength="80"
+                autocomplete="off"
+              />
+            </label>
+            <datalist id="areas"></datalist>
+            <p id="priorityHint" aria-live="polite"></p>
+            <button type="button" id="clearPriority" class="link">
+              Clear priorities
+            </button>
+          </details>
           <details id="advanced">
             <summary>
               <i data-i="sliders-horizontal"></i> Advanced preferences

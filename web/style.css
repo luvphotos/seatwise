@@ -930,3 +930,48 @@ dialog.wide #content .map {
     padding-inline: 4px;
   }
 }
+#priorities p {
+  margin: 10px 0;
+  font-size: 12px;
+}
+#priorities b {
+  margin: 14px 0 6px;
+}
+#priorities .chips {
+  display: grid;
+  margin: 0;
+  grid-template-columns: 1fr 1fr;
+}
+#priorities #preferredDays {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+#preferredDays button {
+  padding: 8px 0;
+  font-size: 11px;
+}
+#priorities .active {
+  border-color: var(--blue);
+}
+#priorityLabel {
+  max-width: 75px;
+}
+.priorityTag {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 5px;
+  color: var(--blue);
+}
+.priorityTag span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1000px) {
+  #priorityLabel {
+    max-width: 54px;
+  }
+}
