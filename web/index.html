@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Seatwise · Movie seat finder</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="logo">
+        <svg width="34" height="34" viewBox="0 0 34 34" fill="currentColor">
+          <rect width="34" height="34" rx="10" />
+          <path
+            fill="white"
+            d="M9 16V9Q9 6 12 6H22Q25 6 25 9V16H22V19H12V16ZM6 17H10V21H24V17H28V24H26V27H23V24H11V27H8V24H6Z"
+          /></svg
+        >Seatwise
+      </div>
+      <nav>
+        <button id="explore" class="active">
+          <i data-i="search"></i>Explore</button
+        ><button id="saved">
+          <i data-i="bookmark"></i>Saved <span id="savedCount">0</span>
+        </button>
+      </nav>
+      <button id="quick"><i data-i="sparkles"></i>Quick search</button>
+    </header>
+    <div class="shell">
+      <aside id="panel">
+        <form id="filters">
+          <div class="line">
+            <h2>Search filters</h2>
+            <button type="button" class="link" id="reset">Reset</button
+            ><button
+              type="button"
+              class="icon mobile"
+              id="closePanel"
+              aria-label="Close filters"
+            >
+              <i data-i="x"></i>
+            </button>
+          </div>
+          <div class="pair loc">
+            <label
+              >US ZIP code
+              <div class="field">
+                <input
+                  id="zip"
+                  required
+                  pattern="[0-9]{5}"
+                  maxlength="5"
+                  inputmode="numeric"
+                  value="10001"
+                /><button
+                  type="button"
+                  class="icon"
+                  id="locate"
+                  title="Use my location"
+                >
+                  <i data-i="locate-fixed"></i>
+                </button></div></label
+            ><label
+              >Radius<select id="radius">
+                <option value="2">2 mi</option>
+                <option value="5" selected>5 mi</option>
+                <option value="10">10 mi</option>
+                <option value="15">15 mi</option>
+                <option value="25">25 mi</option>
+                <option value="50">50 mi</option>
+                <option value="100">100 mi</option>
+              </select></label
+            >
+          </div>
+          <div class="pair">
+            <label>From<input type="date" id="start" required /></label
+            ><label>Through<input id="end" type="date" required /></label>
+          </div>
+          <label>Movie<select id="movie" required></select></label>
+          <div class="pair">
+            <label
+              >Earliest<input
+                type="time"
+                id="earliest"
+                value="00:00"
+                required /></label
+            ><label
+              >Latest<input type="time" id="latest" value="23:59" required
+            /></label>
+          </div>
+          <details>
+            <summary>Theaters <small id="theaterLabel">All</small></summary>
+            <div id="brands" class="chips"></div>
+            <div id="theaters"></div>
+          </details>
+          <details>
+            <summary>Format <small id="formatLabel">All</small></summary>
+            <div class="chips" id="formats"></div>
+          </details>
+          <div class="line">
+            <b>Seats together</b>
+            <div class="step">
+              <button type="button" id="minus" title="Fewer seats">−</button
+              ><output id="party">2</output
+              ><button type="button" id="plus" title="More seats">+</button>
+            </div>
+          </div>
+          <div class="line">
+            <b>Seat position</b
+            ><button type="button" class="link" id="draw">Draw zones</button>
+          </div>
+          <div class="segments" id="zones">
+            <button type="button" data-zone="anywhere" class="active">
+              Anywhere</button
+            ><button type="button" data-zone="center">Center</button
+            ><button type="button" data-zone="back">Back</button
+            ><button type="button" data-zone="aisle">Aisle</button>
+          </div>
+          <details id="advanced">
+            <summary>
+              <i data-i="sliders-horizontal"></i> Advanced preferences
+            </summary>
+            <label
+              >Recliners<select id="recline">
+                <option value="">No preference</option>
+                <option value="prefer">Prefer</option>
+                <option value="require">Require</option>
+              </select></label
+            >
+            <label
+              >Max unavailable <output id="crowdValue">100%</output
+              ><input id="crowd" type="range" min="0" max="100" value="100"
+            /></label>
+            <label
+              >Skip first N rows<input
+                type="number"
+                min="0"
+                max="99"
+                value="0"
+                id="skip"
+            /></label>
+            <div id="checks"></div>
+            <div class="pair">
+              <label
+                >Min seat score<input
+                  type="number"
+                  id="minSeat"
+                  value="0"
+                  min="0"
+                  max="100" /></label
+              ><label
+                >Min room score<input
+                  type="number"
+                  id="minRoom"
+                  value="0"
+                  min="0"
+                  max="100"
+              /></label>
+            </div>
+            <b>Ranking weights</b>
+            <p>Higher numbers matter more.</p>
+            <div id="weights"></div>
+          </details>
+          <div class="submit">
+            <button class="primary" id="go">
+              <i data-i="search"></i>Find seats
+            </button>
+          </div>
+        </form>
+      </aside>
+      <main>
+        <div id="movieInfo"></div>
+        <div class="tools">
+          <button class="icon" id="toggle" title="Show or hide filters">
+            <i data-i="panel-left"></i><span class="mobile">Filters</span>
+          </button>
+          <div class="segments" id="views"></div>
+          <label id="density"
+            >Columns
+            <input type="range" min="1" max="6" value="3" id="cols" /><output
+              id="colVal"
+              >3</output
+            ></label
+          >
+          <button id="heat" title="Seat quality heatmap" class="icon">
+            <i data-i="flame"></i>
+          </button>
+          <select id="limit" aria-label="Results per page">
+            <option value="12">12 per page</option>
+            <option value="24">24 per page</option>
+            <option value="48">48 per page</option>
+            <option value="100">100 per page</option>
+            <option value="0" selected>Show all</option>
+          </select>
+          <select id="sort" aria-label="Sort results">
+            <option value="score">Best match</option>
+            <option value="seat">Best seats</option>
+            <option value="room">Best room</option>
+            <option value="time">Earliest</option>
+            <option value="miles">Nearest</option>
+            <option value="busy">Least crowded</option>
+          </select>
+        </div>
+        <div class="line status">
+          <div id="progress" role="status"></div>
+          <button class="link" id="refresh">
+            <i data-i="refresh-cw"></i>Refresh
+          </button>
+        </div>
+        <div id="results"></div>
+        <div class="bottom" id="more"></div>
+        <footer>
+          Showtimes and seat maps from Fandango. Confirm availability and prices
+          at checkout.
+          <button class="link" id="about">How scoring works</button>
+        </footer>
+      </main>
+    </div>
+    <dialog id="modal">
+      <div class="line">
+        <h2 id="heading"></h2>
+        <button class="icon" id="dismiss" aria-label="Close">
+          <i data-i="x"></i>
+        </button>
+      </div>
+      <div id="content"></div>
+    </dialog>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

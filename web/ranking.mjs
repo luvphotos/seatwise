@@ -1,0 +1,128 @@
+// Position is relative to the actual seat footprint, excluding margins in the artwork.
+export function prepare(map) {
+  const seats = map.layout.seats;
+  const rows = [...new Set(seats.map((s) => s.row))].sort((a, b) => a - b);
+  const left = Math.min(...seats.map((s) => s.x)),
+    right = Math.max(...seats.map((s) => s.x + s.width));
+  const lines = rows.map((r) =>
+    seats.filter((s) => s.row === r).sort((a, b) => a.x - b.x),
+  );
+  const blocked = (s, row) =>
+    row?.some(
+      (n) =>
+        Math.abs(s.x + s.width / 2 - n.x - n.width / 2) <
+          (s.width + n.width) * 0.3 && n.status !== "A",
+    );
+  for (const s of seats) {
+    const i = rows.indexOf(s.row),
+      line = lines[i],
+      index = line.indexOf(s);
+    s.depth = (i + 0.5) / rows.length;
+    s.offset = (s.x + s.width / 2 - left) / (right - left);
+    s.index = i;
+    s.cell = Math.floor(s.depth * 12) * 16 + Math.floor(s.offset * 16);
+    s.quality = Math.max(
+      0,
+      Math.round(100 - 96 * Math.hypot(s.offset - 0.5, s.depth - 0.62)),
+    );
+    s.accessible = ["companion", "wheelchair"].includes(s.type);
+    s.front = blocked(s, lines[i - 1]);
+    s.behind = blocked(s, lines[i + 1]);
+    const neighbors = [line[index - 1], line[index + 1]].map((n) =>
+      n &&
+      Math.abs(n.column - s.column) === 1 &&
+      Math.abs(n.x - s.x) < 1.6 * s.width
+        ? n
+        : null,
+    );
+    s.aisle = neighbors.includes(null);
+    s.side = neighbors.some((n) => n && n.status !== "A");
+  }
+  map.busy =
+    (100 * seats.filter((s) => s.status !== "A").length) / seats.length;
+  map.byId = new Map(seats.map((s) => [s.id, s]));
+  return map;
+}
+
+export function roomScore(show) {
+  // Only listed amenities count. Unknown features earn no bonus.
+  const features = show.format + " " + show.amenities;
+  const premium = /IMAX|Dolby Cinema|RPX|XD\b|PRIME|70mm/i.test(features);
+  const recliner = /reclin/i.test(features);
+  const laser = /laser|Dolby Cinema/i.test(features);
+  const sound = /Atmos|Dolby Cinema/i.test(features);
+  return {
+    recliner,
+    premium,
+    laser,
+    sound,
+    value: 50 + 20 * premium + 15 * recliner + 10 * laser + 5 * sound,
+  };
+}
+
+export function rank(show, map, p) {
+  const room = roomScore(show);
+  if (
+    map.busy > p.crowd ||
+    room.value < p.minRoom ||
+    (p.recline === "require" && !room.recliner)
+  )
+    return;
+  const groups = [];
+  for (const run of map.runs) {
+    for (let i = 0; i <= run.length - p.party; i++) {
+      const group = run.slice(i, i + p.party).map((id) => map.byId.get(id));
+      if (
+        group.some(
+          (s) =>
+            s.index < p.skip ||
+            (p.access && s.accessible) ||
+            (p.sides && s.side) ||
+            (p.front && s.front) ||
+            (p.behind && s.behind) ||
+            p.cells[s.cell] === 3,
+        )
+      )
+        continue;
+      const average = (fn) =>
+        group.reduce((n, s) => n + fn(s), 0) / group.length;
+      const seat = Math.round(average((s) => s.quality));
+      if (seat < p.minSeat) continue;
+      let fit = 100;
+      if (p.zone === "custom")
+        fit = average(
+          (s) => [p.cells.includes(1) ? 20 : 75, 100, 65, 0][p.cells[s.cell]],
+        );
+      if (p.zone === "center")
+        fit = average((s) =>
+          Math.max(0, 100 - 200 * Math.hypot(s.offset - 0.5, s.depth - 0.55)),
+        );
+      if (p.zone === "back")
+        fit = average((s) => Math.max(0, 100 - 200 * Math.abs(s.depth - 0.84)));
+      if (p.zone === "aisle") fit = group.some((s) => s.aisle) ? 100 : 0;
+      if (p.recline === "prefer" && !room.recliner) fit *= 0.5;
+      const factors = [
+        seat,
+        room.value,
+        100 - map.busy,
+        Math.max(0, 100 - (100 * show.miles) / p.radius),
+        fit,
+      ];
+      const sum = p.weights.reduce((a, b) => a + b, 0);
+      const score = sum
+        ? factors.reduce((n, v, j) => n + v * p.weights[j], 0) / sum
+        : seat;
+      groups.push({ seat, score, fit, group });
+    }
+  }
+  if (!groups.length) return;
+  groups.sort((a, b) => b.score - a.score || b.seat - a.seat);
+  return {
+    ...show,
+    map,
+    busy: map.busy,
+    room: room.value,
+    groups,
+    ...groups[0],
+  };
+}
