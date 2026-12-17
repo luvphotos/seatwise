@@ -11,6 +11,19 @@ const icon = (name, size = 17) =>
   name +
   '"/></svg>';
 all("[data-i]").forEach((e) => (e.outerHTML = icon(e.dataset.i)));
+const theme = $("theme");
+theme.value = document.documentElement.dataset.theme;
+function showThemeIcon() {
+  $("themeIcon").innerHTML = icon(
+    { dark: "moon", light: "sun", system: "monitor" }[theme.value],
+  );
+}
+showThemeIcon();
+theme.onchange = () => {
+  document.documentElement.dataset.theme = theme.value;
+  localStorage.setItem("theme", theme.value);
+  showThemeIcon();
+};
 const esc = (s) =>
   String(s ?? "")
     .replaceAll("&", "&amp;")

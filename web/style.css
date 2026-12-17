@@ -7,13 +7,25 @@
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
-  color: #192239;
-  --blue: #4943de;
-  --muted: #68748a;
-  --line: #e2e6ee;
-  --pale: #eeefff;
-  --navy: #111c34;
-  background: #f5f6fa;
+  color-scheme: dark;
+  --ink: light-dark(#192239, #eef1fa);
+  --blue: light-dark(#4943de, #b4b0ff);
+  --action: light-dark(#4943de, #6156df);
+  --muted: light-dark(#637089, #a9b6ce);
+  --line: light-dark(#e2e6ee, #2b3449);
+  --outline: light-dark(#dce0e9, #3b465f);
+  --pale: light-dark(#eeefff, #302e57);
+  --navy: light-dark(#111c34, #0c162a);
+  --surface: light-dark(white, #171e2e);
+  --track: light-dark(#ebedf4, #0e1422);
+  color: var(--ink);
+  background: light-dark(#f5f6fa, #0f1420);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="system"] {
+  color-scheme: light dark;
 }
 body,
 h1,
@@ -47,9 +59,9 @@ button,
 input,
 select,
 textarea {
-  border: 1px solid #dce0e9;
+  border: 1px solid var(--outline);
   border-radius: 9px;
-  background: white;
+  background: var(--surface);
   padding: 9px 11px;
 }
 button:hover,
@@ -90,7 +102,7 @@ header {
   position: sticky;
   top: 0;
   z-index: 6;
-  background: white;
+  background: var(--surface);
   height: 68px;
   border-bottom: 1px solid var(--line);
   padding: 0 28px;
@@ -131,7 +143,7 @@ nav .active {
   border-color: var(--blue);
 }
 #savedCount {
-  background: #eff1f6;
+  background: var(--track);
   border-radius: 9px;
   padding: 2px 6px;
   font-size: 11px;
@@ -139,8 +151,8 @@ nav .active {
 #quick {
   margin-left: auto;
   color: var(--blue);
-  border-color: #d8d6ff;
-  background: #f5f5ff;
+  border-color: light-dark(#d8d6ff, #4c477d);
+  background: light-dark(#f5f5ff, #272646);
 }
 .shell {
   display: flex;
@@ -149,7 +161,7 @@ aside {
   width: 293px;
   flex: none;
   border-right: 1px solid var(--line);
-  background: white;
+  background: var(--surface);
   position: sticky;
   top: 68px;
   height: calc(100dvh - 68px);
@@ -321,20 +333,20 @@ details b {
   font-weight: 600;
 }
 .segments {
-  background: #ebedf4;
+  background: var(--track);
   border-radius: 10px;
   padding: 3px;
   gap: 1px;
 }
 .segments button {
-  color: #637089;
+  color: var(--muted);
   padding: 7px 9px;
   border-radius: 7px;
   flex: 1;
 }
 .segments .active {
   color: var(--blue);
-  background: white;
+  background: var(--surface);
   box-shadow: 0 1px 4px #15204618;
 }
 #zones {
@@ -348,17 +360,17 @@ details b {
   position: sticky;
   bottom: 0;
   padding: 12px 0 18px;
-  background: white;
+  background: var(--surface);
   border-top: 1px solid var(--line);
 }
 .primary {
   color: white;
-  background: var(--blue);
+  background: var(--action);
   border: 0;
   padding: 13px 18px;
 }
 .primary:hover {
-  background: #3330bc;
+  background: light-dark(#3330bc, #7166ec);
   color: white;
 }
 #go {
@@ -409,7 +421,7 @@ footer,
   gap: 7px;
 }
 .tools {
-  border-block: 1px solid #dfe3ed;
+  border-block: 1px solid var(--line);
   padding: 12px 0;
   gap: 8px;
   flex-wrap: wrap;
@@ -419,8 +431,8 @@ footer,
   margin: 0;
 }
 .tools .icon {
-  border: 1px solid #dce0e9;
-  background: white;
+  border: 1px solid var(--outline);
+  background: var(--surface);
 }
 #density {
   display: flex;
@@ -434,7 +446,7 @@ footer,
   margin: 0;
 }
 #colVal {
-  color: #192239;
+  color: var(--ink);
 }
 #limit {
   margin-left: auto;
@@ -443,7 +455,7 @@ footer,
   margin: 15px 0;
 }
 #progress b {
-  color: #202943;
+  color: var(--ink);
   font-size: 14px;
 }
 .grid {
@@ -452,10 +464,10 @@ footer,
   gap: 16px;
 }
 .card {
-  background: white;
+  background: var(--surface);
   min-width: 0;
   border-radius: 15px;
-  border: 1px solid #e0e4ee;
+  border: 1px solid var(--line);
   box-shadow: 0 3px 7px #17244305;
   overflow: hidden;
   content-visibility: auto;
@@ -488,11 +500,11 @@ footer,
   border-radius: 6px;
   white-space: nowrap;
   background: var(--pale);
-  color: #4845b8;
+  color: light-dark(#4845b8, #c2beff);
 }
 .match {
-  background: #dbf8ed;
-  color: #00664e;
+  background: light-dark(#dbf8ed, #123e39);
+  color: light-dark(#00664e, #65f3c5);
   font-size: 12px;
 }
 .map {
@@ -553,7 +565,7 @@ footer,
 }
 .actions .icon {
   padding: 5px;
-  color: #637089;
+  color: var(--muted);
 }
 .actions .active {
   color: var(--blue);
@@ -597,7 +609,7 @@ footer {
 }
 .empty {
   padding: 48px 20px;
-  background: white;
+  background: var(--surface);
   border-radius: 14px;
   text-align: center;
 }
@@ -610,7 +622,7 @@ footer {
 }
 table {
   border-collapse: collapse;
-  background: white;
+  background: var(--surface);
   width: 100%;
   text-align: left;
 }
@@ -625,6 +637,7 @@ td {
   margin: 15px 0;
 }
 dialog {
+  background: var(--surface);
   border: 0;
   border-radius: 19px;
   padding: 24px;
@@ -671,7 +684,7 @@ dialog::backdrop {
   aspect-ratio: 1.4;
   padding: 0;
   border: 0;
-  background: #e7ebf3;
+  background: light-dark(#e7ebf3, #34415b);
   border-radius: 4px;
 }
 #canvasGrid [data-v="1"] {
@@ -817,7 +830,11 @@ dialog::backdrop {
 .skeleton div {
   height: 330px;
   border-radius: 15px;
-  background: linear-gradient(white 22%, #e7eaf1 22% 70%, white 70%);
+  background: linear-gradient(
+    var(--surface) 22%,
+    var(--track) 22% 70%,
+    var(--surface) 70%
+  );
 }
 dialog.wide {
   max-width: 98vw;
@@ -831,7 +848,7 @@ dialog.wide #content .map {
   background: transparent;
 }
 .tools .segments .active {
-  background: white;
+  background: var(--surface);
 }
 .tools #heat.active {
   background: var(--pale);
@@ -858,9 +875,58 @@ dialog.wide #content .map {
   }
 }
 .archive {
-  background: white;
+  background: var(--surface);
   padding: 14px;
   margin: 8px 0;
   border-radius: 12px;
   flex-wrap: wrap;
+}
+
+.logo svg {
+  color: var(--action);
+}
+.theme-picker {
+  position: relative;
+  flex: none;
+}
+#themeIcon {
+  position: absolute;
+  top: 50%;
+  left: 10px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  color: var(--blue);
+}
+#theme {
+  cursor: pointer;
+  margin: 0;
+  padding-left: 32px;
+  height: 37px;
+}
+@media (max-width: 540px) {
+  #theme {
+    width: 36px;
+    color: transparent;
+    appearance: none;
+    padding: 0;
+  }
+  #theme option {
+    color: var(--ink);
+  }
+  #quick {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-width: 370px) {
+  header {
+    padding: 0 6px;
+    gap: 3px;
+  }
+  .logo {
+    font-size: 16px;
+  }
+  nav button {
+    padding-inline: 4px;
+  }
 }

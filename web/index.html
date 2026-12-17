@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href="data:," />
     <title>Seatwise · Movie seat finder</title>
+    <script>
+      document.documentElement.dataset.theme =
+        localStorage.getItem("theme") || "dark";
+    </script>
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -26,6 +30,14 @@
         </button>
       </nav>
       <button id="quick"><i data-i="sparkles"></i>Quick search</button>
+      <label class="theme-picker" title="Color theme">
+        <span id="themeIcon" aria-hidden="true"></span>
+        <select id="theme" aria-label="Color theme">
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+          <option value="system">System</option>
+        </select>
+      </label>
     </header>
     <div class="shell">
       <aside id="panel">
