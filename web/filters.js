@@ -9,14 +9,6 @@ export function showSection(id) {
   }
 }
 
-const windows = {
-  any: ["00:00", "23:59"],
-  morning: ["05:00", "11:59"],
-  afternoon: ["12:00", "16:59"],
-  evening: ["17:00", "21:59"],
-  late: ["22:00", "23:59"],
-};
-
 function dateRanges() {
   const now = new Date();
   const offset = (n) =>
@@ -47,6 +39,12 @@ function displayDates(choice) {
   $("chosenDates").textContent =
     start === end ? format(start) : format(start) + " – " + format(end);
   $("dates").hidden = choice !== "custom";
+  const preferred = $("preferredDate");
+  preferred.min = start === end ? $("start").min : start;
+  preferred.max = start === end ? "" : end;
+  if (preferred.value && (preferred.value < start || preferred.value > end))
+    preferred.value = "";
+
   $("end").min = start;
   if (start) {
     const max = new Date(start + "T12:00:00");
@@ -65,8 +63,6 @@ export function syncSchedule() {
       (k) => ranges[k][0] === $(a).value && ranges[k][1] === $(b).value,
     ) || "custom";
   displayDates(match(dateRanges(), "start", "end"));
-  $("timeOptions").value = match(windows, "earliest", "latest");
-  $("times").hidden = $("timeOptions").value !== "custom";
 }
 
 export function markAdvanced() {
@@ -108,12 +104,6 @@ export function initFilters() {
   };
   for (const k of ["start", "end"])
     $(k).addEventListener("change", () => displayDates("custom"));
-  $("timeOptions").onchange = () => {
-    const choice = $("timeOptions").value;
-    $("times").hidden = choice !== "custom";
-    if (windows[choice])
-      [$("earliest").value, $("latest").value] = windows[choice];
-  };
   $("pickTheater").onclick = () => {
     $("venueQuery").value = "";
     $("venueQuery").oninput();

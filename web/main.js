@@ -5,7 +5,7 @@ import {
   syncSchedule,
   markAdvanced,
 } from "./filters.js";
-import { weekdays, periods, areaFor, preferredLabels } from "./priorities.mjs";
+import { inWindow, preferredLabels } from "./priorities.mjs";
 import { prepare, rank, roomScore } from "./ranking.mjs";
 import { draw, seatColors } from "./maps.js";
 const $ = (id) => document.getElementById(id),
@@ -158,6 +158,7 @@ function toggleChips(id) {
     if (e.target.tagName === "BUTTON") {
       e.target.classList.toggle("active");
       labels();
+      if (id === "formats") reprioritize();
     }
   };
 }
@@ -181,6 +182,7 @@ function labels() {
 $("clearFormats").onclick = () => {
   all("#formats .active").forEach((b) => b.classList.remove("active"));
   labels();
+  reprioritize();
 };
 const preferenceHits = new Map();
 function priorityOrder(a, b) {
@@ -200,85 +202,84 @@ function priorityTag(show) {
 
 function updatePriority() {
   const options = {
-    days: selected("preferredDays"),
-    times: selected("preferredTimes"),
-    place: $("preferredPlace").value.trim(),
+    date: $("preferredDate").value,
+    start: $("earliest").value,
+    end: $("latest").value,
+    formats: selected("formats"),
   };
-  const summary = [...options.days, ...options.times, options.place]
-    .filter(Boolean)
-    .join(" · ");
-  $("priorityLabel").textContent = summary || "Any";
-  $("priorityLabel").title = summary;
+  const hasTime = Boolean(options.start || options.end);
+  const invalid = options.end && options.start > options.end;
+  $("latest").setCustomValidity(
+    invalid ? "Choose an end time after the start time." : "",
+  );
+  const total =
+    Number(Boolean(options.date)) +
+    Number(hasTime) +
+    Number(options.formats.length > 0);
+  for (const [id, enabled] of [
+    ["strictTime", hasTime],
+    ["strictFormat", options.formats.length > 0],
+  ]) {
+    $(id).parentElement.hidden = !enabled;
+    if (!enabled) $(id).checked = false;
+  }
   document
     .querySelector('[aria-controls="priorities"]')
-    .classList.toggle("hasChoices", Boolean(summary));
-  $("clearPriority").hidden = !summary;
+    .classList.toggle(
+      "hasChoices",
+      Boolean(total) || $("start").value !== today || $("end").value !== today,
+    );
+  $("clearPriority").hidden = !total;
   preferenceHits.clear();
-  for (const s of candidates)
-    preferenceHits.set(s.id, preferredLabels(s, options));
-  const total =
-    Number(!!options.days.length) +
-    Number(!!options.times.length) +
-    Number(!!options.place);
+  for (const show of candidates)
+    preferenceHits.set(show.id, preferredLabels(show, options));
   const full = candidates.filter(
     (s) => preferenceHits.get(s.id).length === total,
   ).length;
-  $("priorityHint").textContent =
-    !total || !candidates.length
+  $("priorityHint").textContent = invalid
+    ? "Choose an end time after the start time."
+    : !total
       ? ""
       : full
         ? full +
           " of " +
           candidates.length +
-          " showtimes fit all priorities before seat checks."
-        : "No exact matches in the current search. Partial matches still come first.";
+          " current showtimes fit all priorities before seat checks."
+        : "Choose Find seats to check the full search. Other showtimes stay available unless you choose Only show.";
   page = 1;
 }
 function reprioritize() {
   updatePriority();
   if (activeShow) render();
 }
-for (const [id, values] of [
-  ["preferredDays", weekdays],
-  ["preferredTimes", periods],
-]) {
-  const ranges = ["5 AM – noon", "Noon – 5 PM", "5 PM – 10 PM", "10 PM – 5 AM"];
-  $(id).innerHTML = values
-    .map(
-      (v, i) =>
-        '<button type="button" aria-pressed="false" title="' +
-        (id === "preferredTimes" ? ranges[i] : v) +
-        '">' +
-        v +
-        "</button>",
-    )
-    .join("");
-  $(id).onclick = (e) => {
-    if (e.target.tagName !== "BUTTON") return;
-    e.target.setAttribute("aria-pressed", e.target.classList.toggle("active"));
-    reprioritize();
-  };
-}
-$("preferredPlace").oninput = reprioritize;
+$("preferredDate").onchange = () => {
+  const date = $("preferredDate").value;
+  if (
+    date &&
+    $("start").value === $("end").value &&
+    $("preferredDate").checkValidity()
+  ) {
+    $("start").value = $("end").value = date;
+    syncSchedule();
+    listings().catch(() => {});
+  }
+  reprioritize();
+};
+for (const id of ["earliest", "latest"]) $(id).oninput = reprioritize;
 function clearPriority() {
-  $("preferredPlace").value = "";
-  for (const b of all("#priorities button.active")) {
+  $("preferredDate").value = $("earliest").value = $("latest").value = "";
+  $("strictTime").checked = $("strictFormat").checked = false;
+  for (const b of all("#formats button.active")) {
     b.classList.remove("active");
     b.setAttribute("aria-pressed", "false");
   }
+  $("clearFormats").hidden = true;
   reprioritize();
 }
 $("clearPriority").onclick = clearPriority;
 updatePriority();
 function choices() {
   const rows = catalog.filter((s) => s.movieTitle === $("movie").value);
-  $("areas").innerHTML = unique([
-    ...rows.map((s) => areaFor(s.address)),
-    ...rows.map((s) => s.name),
-  ])
-    .filter(Boolean)
-    .map((v) => option(v))
-    .join("");
   $("brands").innerHTML = chipButtons(unique(rows.map(brand)));
   const groups = formatGroups(rows);
   const offered = groups.flatMap(([, tags]) => tags);
@@ -317,6 +318,7 @@ function choices() {
     )
     .join("");
   labels();
+  updatePriority();
 }
 $("theaters").onchange = labels;
 $("movie").onchange = choices;
@@ -353,6 +355,7 @@ async function listings(initial = false) {
   const previous = {
     brands: selected("brands"),
     formats: selected("formats"),
+    strictFormat: $("strictFormat").checked,
     theaters: all("#theaters :checked").map((t) => t.value),
   };
   $("go").disabled = true;
@@ -389,7 +392,9 @@ async function listings(initial = false) {
             b.classList.toggle("active", previous[id].includes(b.textContent));
         for (const t of all("#theaters input"))
           t.checked = previous.theaters.includes(t.value);
+        $("strictFormat").checked = previous.strictFormat;
         labels();
+        updatePriority();
       }
       if (!movies.length)
         throw Error(
@@ -477,10 +482,10 @@ function matches() {
       (s) =>
         s.movieTitle === $("movie").value &&
         fits(brands, brand(s)) &&
-        matchesFormats(s, formats) &&
+        (!$("strictFormat").checked || matchesFormats(s, formats)) &&
         fits(theaters, s.name) &&
-        s.time >= $("earliest").value &&
-        s.time <= $("latest").value &&
+        (!$("strictTime").checked ||
+          inWindow(s.time, $("earliest").value, $("latest").value)) &&
         (!prefs.heated || /heated/i.test(s.amenities)) &&
         (prefs.recline !== "require" || roomScore(s).recliner),
     )
@@ -527,7 +532,7 @@ async function search(refresh = false, initial = false) {
     }
     await listings(initial);
     if (seq !== sequence || key() !== listingKey) return;
-    if ($("earliest").value > $("latest").value)
+    if ($("latest").value && $("earliest").value > $("latest").value)
       throw Error("The start time must be before the end time.");
     prefs = preferences();
     candidates = matches();
@@ -1176,6 +1181,9 @@ $("quick").onclick = () => {
       $("crowd").oninput();
       markAdvanced();
       labels();
+      reprioritize();
+      if (data.formats || data.format || data.earliest || data.latest)
+        showSection("priorities");
       document.body.classList.remove("collapsed");
       if (innerWidth <= 780) document.body.classList.add("opened");
       $("modal").close();

@@ -21,15 +21,15 @@ Open [localhost:4173](http://127.0.0.1:4173). On Windows, activate the environme
 
 ## Try a search
 
-1. Change the example ZIP code (10001) to yours. Pick a radius and up to 14 days. The movie menu updates from nearby reserved-seat listings.
-2. Choose a movie, time window and party size. Select chains or screen formats on **Search**, or use **Choose locations** to pick individual theaters.
+1. Change the example ZIP code (10001) to yours. Pick a radius. The movie menu updates from nearby reserved-seat listings.
+2. Choose a movie and party size. Select theater chains on **Search**, or use **Choose locations** to pick individual theaters.
 3. Pick a preset or use **Draw zones**. Ideal areas score highest. Acceptable areas are a fallback. Blank areas stay eligible. Avoid areas rule out a group if even one person would sit there.
 4. Choose **Find seats**. The first matches appear while other maps load. **Check all remaining** searches the rest of the listings. **Show all** controls how many finished matches appear on the page.
 5. Drag **Columns** to fit up to six maps across, depending on the screen width. Collapse the filters for more room. Use the split-view buttons to pick screenings, then open **Compare** in the toolbar.
 
-If Saturday afternoon in Manhattan would be ideal but Friday works too, search both days and open **Priorities**. Choose **Sat**, **Afternoon** (noon to before 5 PM) and **Manhattan**. Seatwise checks those showings first and labels the preferences each one meets. Partial matches and other options stay in the results. Your date range, radius and required filters still apply.
+Open **Priorities** to set your search dates (up to 14 days). If Friday and Saturday both work but Saturday afternoon is ideal, search both dates and pick Saturday on the calendar. Enter your preferred start-time window and choose any formats you like. Shows that match the most preferences come first.
 
-**Screen formats** shows what’s playing near you for the selected movie and dates. Pick Infinity Vision and RPX to see either one. If a show has both labels, it appears once. IMAX includes IMAX with Laser and IMAX 70mm. Use **More formats** to see additional choices such as Standard and XL at AMC. Clearing every selection brings back all formats.
+**Only show** makes a time window or format choice required. Selecting Infinity Vision and RPX matches either one. A screening with both labels appears once and gets the same format credit as a screening with one. IMAX includes IMAX with Laser and IMAX 70mm.
 
 For a quieter showing, open **Advanced** and lower the maximum unavailable percentage. A seat can be held or blocked, so that number is only an estimate of how full the room will be.
 

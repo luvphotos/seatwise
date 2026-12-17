@@ -104,76 +104,6 @@
               >
             </div>
             <label>Movie<select id="movie" required></select></label>
-            <div class="formatPicker">
-              <div class="line">
-                <b>Screen formats</b
-                ><button class="link" type="button" id="clearFormats" hidden>
-                  Clear all
-                </button>
-              </div>
-              <p>Pick any of the formats nearby. Leave blank for all.</p>
-              <div id="formats"></div>
-              <p id="missingFormats"></p>
-              <button
-                type="button"
-                class="link"
-                id="moreFormats"
-                aria-controls="formats"
-                aria-expanded="false"
-                hidden
-              >
-                More formats
-              </button>
-            </div>
-            <div class="filterGroup">
-              <div class="line">
-                <b>When</b><small id="chosenDates"></small>
-              </div>
-              <div
-                class="segments"
-                id="dateOptions"
-                role="group"
-                aria-label="Dates"
-              >
-                <button type="button" value="today">Today</button>
-                <button type="button" value="tomorrow">Tomorrow</button>
-                <button type="button" value="weekend">Weekend</button>
-                <button type="button" value="custom">Custom</button>
-              </div>
-              <div class="pair" id="dates" hidden>
-                <label
-                  >Start date<input type="date" id="start" required
-                /></label>
-                <label>End date<input id="end" type="date" required /></label
-                ><small>Up to 14 days</small>
-              </div>
-              <label
-                >Showtime<select id="timeOptions">
-                  <option value="any">Any time</option>
-                  <option value="morning">Morning · 5 AM – noon</option>
-                  <option value="afternoon">Afternoon · noon – 5 PM</option>
-                  <option value="evening">Evening · 5 PM – 10 PM</option>
-                  <option value="late">Late night · 10 PM – midnight</option>
-                  <option value="custom">Custom time range</option>
-                </select></label
-              >
-              <div class="pair" id="times" hidden>
-                <label
-                  >Earliest start<input
-                    type="time"
-                    id="earliest"
-                    value="00:00"
-                    required
-                /></label>
-                <label
-                  >Latest start<input
-                    type="time"
-                    id="latest"
-                    value="23:59"
-                    required
-                /></label>
-              </div>
-            </div>
             <div class="filterGroup">
               <div class="line">
                 <b>Seats together</b>
@@ -213,37 +143,70 @@
             aria-label="Priorities"
             hidden
           >
-            <h2>Show these first</h2>
-            <small id="priorityLabel" hidden></small>
-            <p>
-              Move favorites to the top without hiding other results. Your dates
-              and filters still apply.
-            </p>
-            <b>Days</b>
-            <div
-              id="preferredDays"
-              class="chips"
-              role="group"
-              aria-label="Preferred days"
-            ></div>
-            <b>Time of day</b>
-            <div
-              id="preferredTimes"
-              class="chips"
-              role="group"
-              aria-label="Preferred times"
-            ></div>
-            <label
-              >Preferred area or theater
-              <input
-                id="preferredPlace"
-                list="areas"
-                placeholder="Manhattan, ZIP or theater"
-                maxlength="80"
-                autocomplete="off"
-              />
-            </label>
-            <datalist id="areas"></datalist>
+            <div class="filterGroup dateRange">
+              <div class="line">
+                <b>Dates to search</b><small id="chosenDates"></small>
+              </div>
+              <div
+                class="segments"
+                id="dateOptions"
+                role="group"
+                aria-label="Dates"
+              >
+                <button type="button" value="today">Today</button>
+                <button type="button" value="tomorrow">Tomorrow</button>
+                <button type="button" value="weekend">Weekend</button>
+                <button type="button" value="custom">Custom</button>
+              </div>
+              <div class="pair" id="dates" hidden>
+                <label
+                  >Start date<input type="date" id="start" required
+                /></label>
+                <label>End date<input id="end" type="date" required /></label
+                ><small>Up to 14 days</small>
+              </div>
+            </div>
+            <div class="filterGroup">
+              <h2>Show these first</h2>
+              <label
+                >Preferred date<input type="date" id="preferredDate"
+              /></label>
+              <div class="pair" id="times">
+                <label>From<input type="time" id="earliest" /></label>
+                <label>To<input type="time" id="latest" /></label>
+              </div>
+              <label class="strict" hidden
+                ><input type="checkbox" id="strictTime" />Only show starts in
+                this window</label
+              >
+            </div>
+            <div class="filterGroup">
+              <div class="formatPicker">
+                <div class="line">
+                  <b>Preferred formats</b
+                  ><button class="link" type="button" id="clearFormats" hidden>
+                    Clear all
+                  </button>
+                </div>
+                <p>Any selected format gets priority.</p>
+                <div id="formats"></div>
+                <p id="missingFormats"></p>
+                <button
+                  type="button"
+                  class="link"
+                  id="moreFormats"
+                  aria-controls="formats"
+                  aria-expanded="false"
+                  hidden
+                >
+                  More formats
+                </button>
+              </div>
+              <label class="strict" hidden
+                ><input type="checkbox" id="strictFormat" />Only show selected
+                formats</label
+              >
+            </div>
             <p id="priorityHint" aria-live="polite"></p>
             <button type="button" id="clearPriority" class="link">
               Clear priorities

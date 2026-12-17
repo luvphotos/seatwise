@@ -923,32 +923,6 @@ dialog.wide #content .map {
     padding-inline: 4px;
   }
 }
-#priorities p {
-  margin: 10px 0;
-  font-size: 12px;
-}
-#priorities b {
-  margin: 14px 0 6px;
-}
-#priorities .chips {
-  display: grid;
-  margin: 0;
-  grid-template-columns: 1fr 1fr;
-}
-#priorities #preferredDays {
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 3px;
-}
-#preferredDays button {
-  padding: 8px 0;
-  font-size: 11px;
-}
-#priorities .active {
-  border-color: var(--blue);
-}
-#priorityLabel {
-  max-width: 75px;
-}
 .priorityTag {
   display: flex;
   align-items: center;
@@ -962,11 +936,6 @@ dialog.wide #content .map {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-@media (max-width: 1000px) {
-  #priorityLabel {
-    max-width: 54px;
-  }
 }
 input[type="range"] {
   appearance: none;
@@ -1107,13 +1076,6 @@ input[type="range"]::-moz-range-thumb {
 }
 #filters .chips .active {
   border-color: var(--blue);
-}
-#filters #preferredDays {
-  gap: 4px;
-}
-#filters #preferredDays button {
-  padding: 8px 0;
-  font-size: 12px;
 }
 #filters .filterPage h2 {
   font-size: 17px;
@@ -1281,4 +1243,22 @@ td .formatBadges {
 #moreFormats {
   margin-top: 8px;
   padding-left: 0;
+}
+
+#priorities .dateRange {
+  border: 0;
+  padding-top: 0;
+}
+#priorities .strict {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+#priorities input[type="checkbox"] {
+  flex: none;
+}
+#priorityHint:empty {
+  display: none;
 }
