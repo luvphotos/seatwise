@@ -29,7 +29,9 @@
           <i data-i="bookmark"></i>Saved <span id="savedCount">0</span>
         </button>
       </nav>
-      <button id="quick"><i data-i="sparkles"></i>Quick search</button>
+      <button id="quick" aria-label="Quick search">
+        <i data-i="sparkles"></i>Quick search
+      </button>
       <label class="theme-picker" title="Color theme">
         <span id="themeIcon" aria-hidden="true"></span>
         <select id="theme" aria-label="Color theme">
@@ -54,87 +56,152 @@
               <i data-i="x"></i>
             </button>
           </div>
-          <div class="pair loc">
-            <label
-              >US ZIP code
-              <div class="field">
-                <input
-                  id="zip"
-                  required
-                  pattern="[0-9]{5}"
-                  maxlength="5"
-                  inputmode="numeric"
-                  value="10001"
-                /><button
-                  type="button"
-                  class="icon"
-                  id="locate"
-                  title="Use my location"
-                >
-                  <i data-i="locate-fixed"></i>
-                </button></div></label
-            ><label
-              >Radius<select id="radius">
-                <option value="2">2 mi</option>
-                <option value="5" selected>5 mi</option>
-                <option value="10">10 mi</option>
-                <option value="15">15 mi</option>
-                <option value="25">25 mi</option>
-                <option value="50">50 mi</option>
-                <option value="100">100 mi</option>
-              </select></label
+          <div class="filterTabs" role="group" aria-label="Filter sections">
+            <button type="button" aria-controls="basic" aria-pressed="true">
+              Search
+            </button>
+            <button
+              type="button"
+              aria-controls="priorities"
+              aria-pressed="false"
             >
+              Priorities
+            </button>
+            <button type="button" aria-controls="advanced" aria-pressed="false">
+              Advanced
+            </button>
           </div>
-          <div class="pair">
-            <label>From<input type="date" id="start" required /></label
-            ><label>Through<input id="end" type="date" required /></label>
-          </div>
-          <label>Movie<select id="movie" required></select></label>
-          <div class="pair">
-            <label
-              >Earliest<input
-                type="time"
-                id="earliest"
-                value="00:00"
-                required /></label
-            ><label
-              >Latest<input type="time" id="latest" value="23:59" required
-            /></label>
-          </div>
-          <details>
-            <summary>Theaters <small id="theaterLabel">All</small></summary>
-            <div id="brands" class="chips"></div>
-            <div id="theaters"></div>
-          </details>
-          <details>
-            <summary>Format <small id="formatLabel">All</small></summary>
-            <div class="chips" id="formats"></div>
-          </details>
-          <div class="line">
-            <b>Seats together</b>
-            <div class="step">
-              <button type="button" id="minus" title="Fewer seats">−</button
-              ><output id="party">2</output
-              ><button type="button" id="plus" title="More seats">+</button>
-            </div>
-          </div>
-          <div class="line">
-            <b>Seat position</b
-            ><button type="button" class="link" id="draw">Draw zones</button>
-          </div>
-          <div class="segments" id="zones">
-            <button type="button" data-zone="anywhere" class="active">
-              Anywhere</button
-            ><button type="button" data-zone="center">Center</button
-            ><button type="button" data-zone="back">Back</button
-            ><button type="button" data-zone="aisle">Aisle</button>
-          </div>
-          <details id="priorities">
-            <summary>
-              <i data-i="arrow-up"></i>Show these first<small id="priorityLabel"
-                >Any</small
+          <section id="basic" class="filterPage" aria-label="Search">
+            <div class="pair loc">
+              <label
+                >ZIP code
+                <div class="field">
+                  <input
+                    id="zip"
+                    required
+                    pattern="[0-9]{5}"
+                    maxlength="5"
+                    inputmode="numeric"
+                    value="10001"
+                  /><button
+                    type="button"
+                    class="icon"
+                    id="locate"
+                    title="Use my location"
+                  >
+                    <i data-i="locate-fixed"></i>
+                  </button></div></label
+              ><label
+                >Within<select id="radius">
+                  <option value="2">2 mi</option>
+                  <option value="5" selected>5 mi</option>
+                  <option value="10">10 mi</option>
+                  <option value="15">15 mi</option>
+                  <option value="25">25 mi</option>
+                  <option value="50">50 mi</option>
+                  <option value="100">100 mi</option>
+                </select></label
               >
-            </summary>
+            </div>
+            <label>Movie<select id="movie" required></select></label>
+            <div class="filterGroup">
+              <div class="line">
+                <b>When</b><small id="chosenDates"></small>
+              </div>
+              <div
+                class="segments"
+                id="dateOptions"
+                role="group"
+                aria-label="Dates"
+              >
+                <button type="button" value="today">Today</button>
+                <button type="button" value="tomorrow">Tomorrow</button>
+                <button type="button" value="weekend">Weekend</button>
+                <button type="button" value="custom">Custom</button>
+              </div>
+              <div class="pair" id="dates" hidden>
+                <label
+                  >Start date<input type="date" id="start" required
+                /></label>
+                <label>End date<input id="end" type="date" required /></label
+                ><small>Up to 14 days</small>
+              </div>
+              <label
+                >Showtime<select id="timeOptions">
+                  <option value="any">Any time</option>
+                  <option value="morning">Morning · 5 AM – noon</option>
+                  <option value="afternoon">Afternoon · noon – 5 PM</option>
+                  <option value="evening">Evening · 5 PM – 10 PM</option>
+                  <option value="late">Late night · 10 PM – midnight</option>
+                  <option value="custom">Custom time range</option>
+                </select></label
+              >
+              <div class="pair" id="times" hidden>
+                <label
+                  >Earliest start<input
+                    type="time"
+                    id="earliest"
+                    value="00:00"
+                    required
+                /></label>
+                <label
+                  >Latest start<input
+                    type="time"
+                    id="latest"
+                    value="23:59"
+                    required
+                /></label>
+              </div>
+            </div>
+            <div class="filterGroup">
+              <div class="line">
+                <b>Seats together</b>
+                <div class="step">
+                  <button type="button" id="minus" title="Fewer seats">−</button
+                  ><output id="party">2</output
+                  ><button type="button" id="plus" title="More seats">+</button>
+                </div>
+              </div>
+              <div class="line">
+                <b>Where to sit</b
+                ><button type="button" class="link" id="draw">
+                  Draw zones
+                </button>
+              </div>
+              <div class="segments" id="zones">
+                <button type="button" data-zone="anywhere" class="active">
+                  Anywhere</button
+                ><button type="button" data-zone="center">Center</button
+                ><button type="button" data-zone="back">Back</button
+                ><button type="button" data-zone="aisle">Aisle</button>
+              </div>
+            </div>
+            <div class="filterGroup">
+              <div class="line">
+                <b>Theater chains</b
+                ><button type="button" class="link" id="pickTheater">
+                  Choose locations
+                </button>
+              </div>
+              <div id="brands" class="chips"></div>
+              <div class="line">
+                <b>Screen format</b
+                ><button class="link" type="button" id="clearFormats">
+                  Any format
+                </button>
+              </div>
+              <div class="chips" id="formats"></div>
+              <p>Leave these blank to include all chains and formats.</p>
+            </div>
+          </section>
+          <section
+            id="priorities"
+            class="filterPage"
+            aria-label="Priorities"
+            hidden
+          >
+            <h2>Show these first</h2>
+            <small id="priorityLabel" hidden></small>
             <p>
               Move favorites to the top without hiding other results. Your dates
               and filters still apply.
@@ -168,11 +235,14 @@
             <button type="button" id="clearPriority" class="link">
               Clear priorities
             </button>
-          </details>
-          <details id="advanced">
-            <summary>
-              <i data-i="sliders-horizontal"></i> Advanced preferences
-            </summary>
+          </section>
+          <section
+            id="advanced"
+            class="filterPage"
+            aria-label="Advanced"
+            hidden
+          >
+            <h2>Seat requirements</h2>
             <label
               >Recliners<select id="recline">
                 <option value="">No preference</option>
@@ -181,11 +251,11 @@
               </select></label
             >
             <label
-              >Max unavailable <output id="crowdValue">100%</output
+              >Max. unavailable seats <output id="crowdValue">100%</output
               ><input id="crowd" type="range" min="0" max="100" value="100"
             /></label>
             <label
-              >Skip first N rows<input
+              >Rows to skip at the front<input
                 type="number"
                 min="0"
                 max="99"
@@ -195,14 +265,14 @@
             <div id="checks"></div>
             <div class="pair">
               <label
-                >Min seat score<input
+                >Min. seat score<input
                   type="number"
                   id="minSeat"
                   value="0"
                   min="0"
                   max="100" /></label
               ><label
-                >Min room score<input
+                >Min. room score<input
                   type="number"
                   id="minRoom"
                   value="0"
@@ -210,10 +280,13 @@
                   max="100"
               /></label>
             </div>
-            <b>Ranking weights</b>
-            <p>Higher numbers matter more.</p>
+            <h2>What matters most?</h2>
+            <p>
+              Give more points to the things you care about. Use 0 to ignore a
+              factor.
+            </p>
             <div id="weights"></div>
-          </details>
+          </section>
           <div class="submit">
             <button class="primary" id="go">
               <i data-i="search"></i>Find seats
@@ -221,6 +294,26 @@
           </div>
         </form>
       </aside>
+      <dialog id="locationDialog" aria-label="Choose theaters">
+        <div class="line">
+          <h2>Choose theaters</h2>
+          <button type="button" class="link" id="clearTheaters">
+            Clear all
+          </button>
+        </div>
+        <p>
+          Leave all locations unchecked to include every theater in your
+          selected chains.
+        </p>
+        <input
+          type="search"
+          id="venueQuery"
+          placeholder="Search theaters"
+          aria-label="Search theaters"
+        />
+        <div id="theaters"></div>
+        <button class="primary" type="button" id="doneTheaters">Done</button>
+      </dialog>
       <main>
         <div id="movieInfo"></div>
         <div class="tools">

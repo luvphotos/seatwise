@@ -1,3 +1,9 @@
+import {
+  initFilters,
+  showSection,
+  syncSchedule,
+  markAdvanced,
+} from "./filters.js";
 import { weekdays, periods, areaFor, preferredLabels } from "./priorities.mjs";
 import { prepare, rank, roomScore } from "./ranking.mjs";
 import { draw, seatColors } from "./maps.js";
@@ -152,11 +158,18 @@ function chips(id, values) {
 }
 function labels() {
   const t = all("#theaters :checked").length;
-  $("theaterLabel").textContent = t
-    ? t + " selected"
-    : selected("brands").join(", ") || "All";
-  $("formatLabel").textContent = selected("formats").join(", ") || "All";
+  $("pickTheater").textContent = t
+    ? t + (t === 1 ? " location selected" : " locations selected")
+    : "Choose locations";
+  $("clearFormats").hidden = !selected("formats").length;
+  all("#brands button,#formats button").forEach((b) =>
+    b.setAttribute("aria-pressed", b.classList.contains("active")),
+  );
 }
+$("clearFormats").onclick = () => {
+  all("#formats .active").forEach((b) => b.classList.remove("active"));
+  labels();
+};
 const preferenceHits = new Map();
 function priorityOrder(a, b) {
   return preferenceHits.get(b.id).length - preferenceHits.get(a.id).length;
@@ -184,6 +197,9 @@ function updatePriority() {
     .join(" · ");
   $("priorityLabel").textContent = summary || "Any";
   $("priorityLabel").title = summary;
+  document
+    .querySelector('[aria-controls="priorities"]')
+    .classList.toggle("hasChoices", Boolean(summary));
   $("clearPriority").hidden = !summary;
   preferenceHits.clear();
   for (const s of candidates)
@@ -565,6 +581,7 @@ $("refresh").onclick = () => {
 $("reset").onclick = () => {
   const zip = $("zip").value;
   HTMLFormElement.prototype.reset.call($("filters"));
+  $("clearTheaters").click();
   all("#brands .active, #formats .active").forEach((button) =>
     button.classList.remove("active"),
   );
@@ -574,6 +591,10 @@ $("reset").onclick = () => {
   $("start").value = $("end").value = today;
   $("party").value = 2;
   setZone("anywhere");
+  syncSchedule();
+  showSection("basic");
+  markAdvanced();
+  $("basic").scrollTop = 0;
   cells.fill(0);
   $("crowd").oninput();
   listingKey = "";
@@ -1059,6 +1080,10 @@ $("quick").onclick = () => {
           if (!$(k).value || !$(k).checkValidity()) $(k).value = old;
         }
       if ($("end").value < $("start").value) $("end").value = $("start").value;
+      syncSchedule();
+      showSection("basic");
+      markAdvanced();
+      $("basic").scrollTop = 0;
       await listings();
       const missing = [];
       if (data.movie) {
@@ -1096,6 +1121,7 @@ $("quick").onclick = () => {
       )
         $("party").value = data.party;
       $("crowd").oninput();
+      markAdvanced();
       labels();
       document.body.classList.remove("collapsed");
       if (innerWidth <= 780) document.body.classList.add("opened");
@@ -1110,4 +1136,5 @@ $("quick").onclick = () => {
     }
   };
 };
+initFilters();
 search(false, true);

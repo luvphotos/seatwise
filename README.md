@@ -22,14 +22,14 @@ Open [localhost:4173](http://127.0.0.1:4173). On Windows, activate the environme
 ## Try a search
 
 1. Change the example ZIP code (10001) to yours. Pick a radius and up to 14 days. The movie menu updates from nearby reserved-seat listings.
-2. Choose a movie, time window and party size. Open **Theaters** or **Format** to narrow the search.
+2. Choose a movie, time window and party size. Select chains or screen formats on **Search**, or use **Choose locations** to pick individual theaters.
 3. Pick a preset or use **Draw zones**. Ideal areas score highest. Acceptable areas are a fallback. Blank areas stay eligible. Avoid areas rule out a group if even one person would sit there.
 4. Choose **Find seats**. The first matches appear while other maps load. **Check all remaining** searches the rest of the listings. **Show all** controls how many finished matches appear on the page.
 5. Drag **Columns** to fit up to six maps across, depending on the screen width. Collapse the filters for more room. Use the split-view buttons to pick screenings, then open **Compare** in the toolbar.
 
-If Saturday afternoon in Manhattan would be ideal but Friday works too, search both days and open **Show these first**. Choose **Sat**, **Afternoon** (noon to before 5 PM) and **Manhattan**. Seatwise checks those showings first and labels the preferences each one meets. Partial matches and other options stay in the results. Your date range, radius and required filters still apply.
+If Saturday afternoon in Manhattan would be ideal but Friday works too, search both days and open **Priorities**. Choose **Sat**, **Afternoon** (noon to before 5 PM) and **Manhattan**. Seatwise checks those showings first and labels the preferences each one meets. Partial matches and other options stay in the results. Your date range, radius and required filters still apply.
 
-For a quieter showing, open **Advanced preferences** and lower the maximum unavailable percentage. A seat can be held or blocked, so that number is only an estimate of how full the room will be.
+For a quieter showing, open **Advanced** and lower the maximum unavailable percentage. A seat can be held or blocked, so that number is only an estimate of how full the room will be.
 
 ## What the scores mean
 

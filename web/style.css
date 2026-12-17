@@ -116,7 +116,7 @@ header {
   display: flex;
   gap: 10px;
   align-items: center;
-  width: 264px;
+  width: calc(clamp(342px, 26vw, 390px) - 38px);
 }
 .logo svg,
 .link,
@@ -160,7 +160,7 @@ nav .active {
   display: flex;
 }
 aside {
-  width: 293px;
+  width: clamp(342px, 26vw, 390px);
   flex: none;
   border-right: 1px solid var(--line);
   background: var(--surface);
@@ -170,9 +170,11 @@ aside {
   overflow: auto;
 }
 form {
-  padding: 21px 19px 0;
+  height: 100%;
   display: grid;
-  gap: 16px;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  --inset: clamp(18px, 1.65vw, 28px);
 }
 h2 {
   font-size: 18px;
@@ -304,14 +306,10 @@ summary:has(small):after {
   color: var(--blue);
 }
 #theaters {
-  max-height: 160px;
+  max-height: 50dvh;
   overflow: auto;
 }
-details label,
-details b {
-  display: block;
-  margin: 12px 0;
-}
+
 #weights label {
   display: grid;
   grid-template-columns: 1fr 65px;
@@ -352,16 +350,14 @@ details b {
   box-shadow: 0 1px 4px #00000032;
 }
 #zones {
-  margin-top: -6px;
+  margin-top: 0;
 }
 #zones button {
   font-size: 12px;
   padding: 7px 6px;
 }
 .submit {
-  position: sticky;
-  bottom: 0;
-  padding: 12px 0 18px;
+  padding: 14px var(--inset) 16px;
   background: var(--surface);
   border-top: 1px solid var(--line);
 }
@@ -716,13 +712,13 @@ dialog::backdrop {
 }
 @media (max-width: 1000px) {
   aside {
-    width: 260px;
+    width: 326px;
   }
   form {
-    padding: 16px 13px 0;
+    --inset: 16px;
   }
   .logo {
-    width: 230px;
+    width: 288px;
   }
   .tools {
     gap: 6px;
@@ -985,7 +981,8 @@ input[type="range"] {
   appearance: none;
   height: 20px;
   border: 0;
-  background: linear-gradient(var(--outline), var(--outline)) center / 100% 4px no-repeat;
+  background: linear-gradient(var(--outline), var(--outline)) center / 100% 4px
+    no-repeat;
   cursor: pointer;
 }
 input[type="range"]::-webkit-slider-thumb {
@@ -1001,4 +998,236 @@ input[type="range"]::-moz-range-thumb {
   border-radius: 50%;
   border: none;
   background: light-dark(#0869de, #1682fa);
+}
+
+#filters > .line {
+  padding: 20px var(--inset) 15px;
+  gap: 14px;
+}
+#filters h2 {
+  font-size: 20px;
+}
+#reset {
+  margin-left: auto;
+}
+.filterTabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-bottom: 1px solid var(--line);
+  padding: 0 var(--inset);
+  gap: 8px;
+}
+.filterTabs button {
+  color: var(--muted);
+  font-size: 14px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  padding: 11px 0;
+}
+.filterTabs button[aria-pressed="true"] {
+  color: var(--blue);
+  border-color: var(--blue);
+}
+.filterTabs .hasChoices:after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--blue);
+}
+.filterPage {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 22px var(--inset) 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 19px;
+}
+.filterPage > * {
+  flex-shrink: 0;
+}
+.filterPage .pair {
+  gap: 14px;
+}
+.filterPage label,
+.filterPage b {
+  font-size: 14px;
+  font-weight: 550;
+}
+.filterPage input:not([type="checkbox"], [type="range"]),
+.filterPage select {
+  min-height: 42px;
+  font-size: 14px;
+  padding: 9px 11px;
+  margin-top: 9px;
+}
+.filterPage input[type="date"],
+.filterPage input[type="time"] {
+  padding-inline: 6px !important;
+  font-size: 13px !important;
+}
+#filters .field button {
+  top: 4px;
+  right: 4px;
+}
+.filterGroup {
+  border-top: 1px solid var(--line);
+  padding-top: 21px;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+#chosenDates {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+#filters .segments {
+  padding: 4px;
+  gap: 2px;
+}
+#filters .segments button {
+  font-size: 13px;
+  padding: 10px 6px;
+  flex: auto;
+}
+#filters .step {
+  gap: 6px;
+  border-color: var(--outline);
+}
+#filters .step button {
+  width: 38px;
+  height: 38px;
+  font-size: 20px;
+}
+#filters .step output {
+  font-size: 15px;
+}
+#filters .chips {
+  margin: 0;
+  gap: 7px;
+}
+#filters .chips button {
+  min-height: 36px;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+#filters .chips .active {
+  border-color: var(--blue);
+}
+#filters #preferredDays {
+  gap: 4px;
+}
+#filters #preferredDays button {
+  padding: 8px 0;
+  font-size: 12px;
+}
+#filters .filterPage h2 {
+  font-size: 17px;
+}
+#filters .filterPage p,
+#filters .filterPage b,
+#filters #priorities label {
+  margin: 0;
+}
+#filters .filterPage p {
+  font-size: 13px;
+}
+#filters #priorities,
+#filters #advanced {
+  gap: 17px;
+}
+#weights,
+#checks {
+  display: grid;
+  gap: 12px;
+}
+#filters #weights input {
+  margin-top: 0;
+  min-height: 36px;
+}
+#checks label,
+#theaters label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+#checks input,
+#theaters input {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+#checks label {
+  font-weight: 450;
+}
+#crowdValue {
+  float: right;
+  color: var(--blue);
+}
+#go {
+  min-height: 47px;
+  font-size: 15px;
+}
+#locationDialog {
+  max-width: 480px;
+}
+#locationDialog p,
+#locationDialog input[type="search"] {
+  margin: 14px 0;
+}
+#theaters label {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+#doneTheaters {
+  width: 100%;
+  margin-top: 16px;
+}
+@media (max-width: 370px), (min-width: 781px) and (max-width: 1000px) {
+  #filters .segments button {
+    font-size: 12px;
+    padding-inline: 3px;
+  }
+  .filterPage .pair {
+    gap: 8px;
+  }
+}
+@media (max-height: 800px) {
+  #filters > .line {
+    padding-block: 12px 7px;
+  }
+  .filterPage {
+    padding-top: 16px;
+    gap: 15px;
+  }
+  .filterGroup {
+    padding-top: 15px;
+    gap: 11px;
+  }
+  .submit {
+    padding-block: 10px;
+  }
+}
+
+#dates small {
+  grid-column: 1/-1;
+  color: var(--muted);
+  font-size: 12px;
+}
+#movie {
+  text-overflow: ellipsis;
+}
+@media (max-width: 540px) {
+  #quick {
+    transition: none;
+    overflow: hidden;
+    flex: none;
+    width: 36px;
+  }
 }
