@@ -116,7 +116,7 @@ header {
   display: flex;
   gap: 10px;
   align-items: center;
-  width: calc(clamp(342px, 26vw, 390px) - 38px);
+  width: 255px;
 }
 .logo svg,
 .link,
@@ -160,7 +160,7 @@ nav .active {
   display: flex;
 }
 aside {
-  width: clamp(342px, 26vw, 390px);
+  width: 293px;
   flex: none;
   border-right: 1px solid var(--line);
   background: var(--surface);
@@ -174,7 +174,7 @@ form {
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   grid-template-columns: minmax(0, 1fr);
-  --inset: clamp(18px, 1.65vw, 28px);
+  --inset: 16px;
 }
 h2 {
   font-size: 18px;
@@ -711,15 +711,6 @@ dialog::backdrop {
   display: none !important;
 }
 @media (max-width: 1000px) {
-  aside {
-    width: 326px;
-  }
-  form {
-    --inset: 16px;
-  }
-  .logo {
-    width: 288px;
-  }
   .tools {
     gap: 6px;
   }
@@ -1189,7 +1180,7 @@ input[type="range"]::-moz-range-thumb {
   width: 100%;
   margin-top: 16px;
 }
-@media (max-width: 370px), (min-width: 781px) and (max-width: 1000px) {
+@media (max-width: 370px), (min-width: 781px) {
   #filters .segments button {
     font-size: 12px;
     padding-inline: 3px;
@@ -1230,4 +1221,64 @@ input[type="range"]::-moz-range-thumb {
     flex: none;
     width: 36px;
   }
+}
+
+#filters .formatPicker p {
+  margin-top: 5px;
+}
+#formats small {
+  display: block;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+  margin: 12px 0 7px;
+}
+#filters #formats .chips {
+  gap: 6px;
+}
+#filters #formats button {
+  font-size: 12px;
+  padding: 7px 9px;
+  min-height: 32px;
+}
+#formats button.active::before {
+  content: "✓";
+  font-weight: 700;
+}
+.formatBadges {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.formatBadges .badge {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tail .formatBadges {
+  margin-bottom: 7px;
+}
+td .formatBadges {
+  min-width: 105px;
+  max-width: 185px;
+}
+#filters .pair input[type="date"],
+#filters .pair input[type="time"] {
+  padding-inline: 4px !important;
+  font-size: 12px !important;
+}
+.filterTabs {
+  gap: 4px;
+}
+.filterTabs button {
+  font-size: 13px;
+  gap: 4px;
+}
+#formats:not(.expanded) > div + div button:not(.active),
+#formats:not(.expanded) > div + div:not(:has(.active)) {
+  display: none;
+}
+#moreFormats {
+  margin-top: 8px;
+  padding-left: 0;
 }

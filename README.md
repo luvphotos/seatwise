@@ -29,6 +29,8 @@ Open [localhost:4173](http://127.0.0.1:4173). On Windows, activate the environme
 
 If Saturday afternoon in Manhattan would be ideal but Friday works too, search both days and open **Priorities**. Choose **Sat**, **Afternoon** (noon to before 5 PM) and **Manhattan**. Seatwise checks those showings first and labels the preferences each one meets. Partial matches and other options stay in the results. Your date range, radius and required filters still apply.
 
+**Screen formats** shows what’s playing near you for the selected movie and dates. Pick Infinity Vision and RPX to see either one. If a show has both labels, it appears once. IMAX includes IMAX with Laser and IMAX 70mm. Use **More formats** to see additional choices such as Standard and XL at AMC. Clearing every selection brings back all formats.
+
 For a quieter showing, open **Advanced** and lower the maximum unavailable percentage. A seat can be held or blocked, so that number is only an estimate of how full the room will be.
 
 ## What the scores mean

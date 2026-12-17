@@ -46,7 +46,8 @@ export function prepare(map) {
 
 export function roomScore(show) {
   // Only listed amenities count. Unknown features earn no bonus.
-  const features = show.format + " " + show.amenities;
+  const features =
+    (show.formats ?? [show.format]).join(" ") + " " + show.amenities;
   const premium = /IMAX|Dolby Cinema|RPX|XD\b|PRIME|70mm/i.test(features);
   const recliner = /reclin/i.test(features);
   const laser = /laser|Dolby Cinema/i.test(features);

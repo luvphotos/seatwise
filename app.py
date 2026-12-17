@@ -62,6 +62,12 @@ def shows(
                     if not key or show["date"] != day:
                         continue
                     show["ticketUrl"] = safe_fandango_url(show["ticketUrl"])
+                    if key in options:
+                        current = options[key]["formats"]
+                        current.extend(
+                            label for label in show["formats"] if label not in current
+                        )
+                        continue
                     options[key] = dict(
                         show,
                         id=key,
@@ -158,7 +164,7 @@ def interpret(prompt: Prompt):
         "Return only a JSON object. Omit unspecified fields. Allowed fields: "
         "movie (short title), zip (US), start and end (YYYY-MM-DD), earliest and latest "
         "(HH:MM 24h), radius (miles 1-100), party (1-12 including user), "
-        "brand (AMC, Cinemark or Regal), format (IMAX, Dolby Cinema or Standard), "
+        "brand (AMC, Cinemark or Regal), formats (array of all requested formats such as Infinity Vision, IMAX, Dolby Cinema, RPX or Standard), "
         "zone (center, back, anywhere), recline (prefer, require), crowd (maximum % unavailable)."
     )
     try:

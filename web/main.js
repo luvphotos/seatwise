@@ -1,3 +1,4 @@
+import { formatGroups, matchesFormats } from "./formats.mjs";
 import {
   initFilters,
   showSection,
@@ -145,10 +146,12 @@ const brand = (s) =>
     /^(AMC|Regal|Cinemark|Alamo Drafthouse|Showcase|Harkins|Marcus|B&B|Landmark)\b/i,
   )?.[0] || "Other";
 const selected = (id) => all("#" + id + " .active").map((e) => e.textContent);
-function chips(id, values) {
-  $(id).innerHTML = values
+function chipButtons(values) {
+  return values
     .map((v) => '<button type="button">' + esc(v) + "</button>")
     .join("");
+}
+function toggleChips(id) {
   $(id).onclick = (e) => {
     if (e.target.tagName === "BUTTON") {
       e.target.classList.toggle("active");
@@ -156,6 +159,13 @@ function chips(id, values) {
     }
   };
 }
+toggleChips("brands");
+toggleChips("formats");
+$("moreFormats").onclick = () => {
+  const expanded = $("formats").classList.toggle("expanded");
+  $("moreFormats").setAttribute("aria-expanded", expanded);
+  $("moreFormats").textContent = expanded ? "Fewer formats" : "More formats";
+};
 function labels() {
   const t = all("#theaters :checked").length;
   $("pickTheater").textContent = t
@@ -267,8 +277,22 @@ function choices() {
     .filter(Boolean)
     .map((v) => option(v))
     .join("");
-  chips("brands", unique(rows.map(brand)));
-  chips("formats", unique(rows.map((s) => s.format)).sort());
+  $("brands").innerHTML = chipButtons(unique(rows.map(brand)));
+  const groups = formatGroups(rows);
+  $("moreFormats").hidden = groups.length < 2;
+  $("formats").innerHTML = groups
+    .map(
+      ([name, tags]) =>
+        '<div role="group" aria-label="' +
+        name +
+        '"><small>' +
+        name +
+        '</small><div class="chips">' +
+        chipButtons(tags) +
+        "</div></div>",
+    )
+    .join("");
+
   $("theaters").innerHTML = unique(rows.map((s) => s.name))
     .sort()
     .map(
@@ -439,7 +463,7 @@ function matches() {
       (s) =>
         s.movieTitle === $("movie").value &&
         fits(brands, brand(s)) &&
-        fits(formats, s.format) &&
+        matchesFormats(s, formats) &&
         fits(theaters, s.name) &&
         s.time >= $("earliest").value &&
         s.time <= $("latest").value &&
@@ -582,6 +606,7 @@ $("reset").onclick = () => {
   const zip = $("zip").value;
   HTMLFormElement.prototype.reset.call($("filters"));
   $("clearTheaters").click();
+  if ($("formats").classList.contains("expanded")) $("moreFormats").click();
   all("#brands .active, #formats .active").forEach((button) =>
     button.classList.remove("active"),
   );
@@ -626,13 +651,22 @@ const observer = new IntersectionObserver(
   },
   { rootMargin: "250px" },
 );
+function badges(r) {
+  return (
+    '<div class="formatBadges">' +
+    (r.formats ?? [r.format])
+      .map((f) => '<span class="badge">' + esc(f) + "</span>")
+      .join("") +
+    "</div>"
+  );
+}
 function card(r) {
   return `<article class="card" data-id="${esc(r.id)}">
  <div class="head">${priorityTag(r)}<div class="line"><h3 title="${esc(r.name)}">${esc(r.name)}</h3>${button("save", "Save this screening", "bookmark", favorites.has(r.id))}</div>
  <div class="meta">${day(r.date)} · <b>${r.displayTime}</b><span class="distance"> · ${r.miles} mi</span></div></div>
  <button class="map" data-action="open" aria-label="View seats at ${esc(r.name)}"><canvas></canvas><span class="zoom">${icon("maximize-2", 14)}</span></button>
  <div class="tail"><div class="line"><strong>${esc(groupLabel(r.group))}</strong><span class="match">${Math.round(r.score)}% match</span></div>
- <div class="meta"><span class="badge">${esc(r.format)}</span>${roomScore(r).recliner ? "Recliners · " : ""}${Math.round(r.busy)}% unavailable</div>
+ ${badges(r)}<div class="meta">${roomScore(r).recliner ? "Recliners · " : ""}${Math.round(r.busy)}% unavailable</div>
  <div class="actions"><button class="link" data-action="open">Seat map</button>
  ${button("compare", "Compare", "columns-2", compare.has(r.id))}${button("pin", "Pin", "pin", pins.has(r.id))}${button("hide", "Hide", "eye-off")}${link(r)}</div></div></article>`;
 }
@@ -656,7 +690,7 @@ function table(rows) {
     rows
       .map(
         (r) =>
-          `<tr data-id="${esc(r.id)}"><td>${priorityTag(r)}${esc(r.name)} · ${r.miles} mi</td><td>${day(r.date)} · ${r.displayTime}</td><td>${esc(r.format)}</td><td><button class="link" data-action="open">${esc(groupLabel(r.group))}</button></td><td>${r.seat}</td><td>${r.room}</td><td>${Math.round(r.busy)}%</td><td>${Math.round(r.score)}%</td><td>${link(r)}</td></tr>`,
+          `<tr data-id="${esc(r.id)}"><td>${priorityTag(r)}${esc(r.name)} · ${r.miles} mi</td><td>${day(r.date)} · ${r.displayTime}</td><td>${badges(r)}</td><td><button class="link" data-action="open">${esc(groupLabel(r.group))}</button></td><td>${r.seat}</td><td>${r.room}</td><td>${Math.round(r.busy)}%</td><td>${Math.round(r.score)}%</td><td>${link(r)}</td></tr>`,
       )
       .join("") +
     "</tbody></table>"
@@ -916,7 +950,7 @@ $("about").onclick = () => modal("How we rank a showing", explanation);
 function inspect(r) {
   modal(
     r.name,
-    `<p>${day(r.date)} · ${r.displayTime} · ${esc(r.format)} · ${esc(r.address)}</p>
+    `<p>${day(r.date)} · ${r.displayTime} · ${esc(r.address)}</p>${badges(r)}
  <div class="map"><canvas id="big"></canvas></div>
  <div class="legend"><button class="link" id="wide">Expand</button><span style="--c:${seatColors.chosen}">Your group</span><span style="--c:${seatColors.available}">Available</span><span style="--c:${seatColors.unavailable}">Unavailable</span><span style="--c:${seatColors.accessible}">Accessible / companion</span><button class="link" id="colors">Toggle heatmap</button></div>
  <p id="peek">Point to a seat to see its score. Select an available seat to see its best group.</p>
@@ -1055,7 +1089,9 @@ $("quick").onclick = () => {
         : {
             party: find(/(\d+)\s*(?:seats?|people|tickets?)/i),
             brand: find(/(AMC|Regal|Cinemark)/i),
-            format: find(/(IMAX|Dolby|Standard)/i),
+            formats: text.match(
+              /\b(Infinity Vision|IMAX with Laser|IMAX 70mm|IMAX|Dolby Cinema|Dolby Atmos|Dolby|ScreenX|RPX|4DX|Standard|XL|PRIME|XD|3D|70mm)\b/gi,
+            ),
             zone: find(/(center|back|aisle|anywhere)/i)?.toLowerCase(),
             recline: /reclin/i.test(text) ? "prefer" : null,
             movie: unique(catalog.map((s) => s.movieTitle)).find((m) =>
@@ -1095,23 +1131,24 @@ $("quick").onclick = () => {
           choices();
         } else missing.push(data.movie);
       }
-      for (const [key, id] of [
-        ["brand", "brands"],
-        ["format", "formats"],
-      ])
-        if (data[key]) {
-          const buttons = all("#" + id + " button");
-          const fits = buttons.filter((b) =>
-            b.textContent
-              .toLowerCase()
-              .includes(String(data[key]).toLowerCase()),
-          );
-          if (fits.length)
-            buttons.forEach((b) =>
-              b.classList.toggle("active", fits.includes(b)),
-            );
-          else missing.push(data[key]);
+      for (const [value, id] of [
+        [data.brand, "brands"],
+        [data.formats ?? data.format, "formats"],
+      ]) {
+        if (!value) continue;
+        const buttons = all("#" + id + " button");
+        const chosen = new Set();
+        for (const name of [value].flat()) {
+          const query = String(name).toLowerCase();
+          const match =
+            buttons.find((b) => b.textContent.toLowerCase() === query) ??
+            buttons.find((b) => b.textContent.toLowerCase().includes(query));
+          if (match) chosen.add(match);
+          else missing.push(name);
         }
+        if (chosen.size)
+          buttons.forEach((b) => b.classList.toggle("active", chosen.has(b)));
+      }
       if (["center", "back", "aisle", "anywhere"].includes(data.zone))
         setZone(data.zone);
       if (

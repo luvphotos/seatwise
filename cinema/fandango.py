@@ -151,83 +151,56 @@ def canonical_format_label(value):
     return FORMAT_LABEL_ALIASES.get(normalized_text(cleaned), cleaned)
 
 
-GENERIC_FORMAT_NAMES = {"format", "premium format", "standard"}
-FORMAT_AMENITY_TERMS = (
-    "imax",
-    "dolby",
-    "4dx",
-    "screenx",
-    "rpx",
-    "prime",
-    "xl",
-    "d box",
-    "reald",
-    "3d",
-    "35mm",
-    "70mm",
-)
-FORMAT_PRIORITY = (
-    "dolby cinema",
-    "4dx",
-    "screenx",
-    "rpx",
-    "prime at amc",
-    "xl at amc",
-    "d box",
-    "reald 3d",
-    "70mm",
-    "35mm",
-    "3d",
-    "dolby atmos",
-)
-
-
-def is_format_amenity(value):
-    normalized = normalized_text(canonical_format_label(value))
-    return any(
-        re.search(rf"\b{re.escape(term)}\b", normalized)
-        for term in FORMAT_AMENITY_TERMS
-    )
-
-
-def showtime_format(format_header, group, showtime):
-    """Resolve Fandango's overlapping format fields to one public label."""
-    showtime_names = [
-        clean_title(item["filterName"]) for item in showtime["filmFormat"]
-    ]
-    amenity_names = [
-        part.strip() for part in clean_title(group["amenityString"]).split(",")
-    ]
-    amenity_names.extend(group_amenity_names(group))
-    evidence = [*showtime_names, format_header, *amenity_names]
-    labels_by_name = {
-        normalized_text(label): label for label in map(canonical_format_label, evidence)
+# One screening can have a certification, auditorium brand and projection
+# format together. Keep them independent of unrelated perks like recliners.
+FORMAT_LABEL_ALIASES.update(
+    {
+        "infinity vision": "Infinity Vision",
+        "standard format": "Standard",
+        "xd": "Cinemark XD",
+        "cinemark xd": "Cinemark XD",
+        "digital 3d": "3D",
+        "laser at amc": "Laser projection",
+        "laser projection": "Laser projection",
+        "hdr by barco": "HDR by Barco",
+        "4k digital": "4K Digital",
+        "dolby digital": "Dolby Digital",
+        "acx": "ACX",
+        "btx": "BTX",
+        "apex": "APEX",
+        "xplus": "XPlus",
+        "look px": "LOOK PX",
+        "mx4d": "MX4D",
     }
-    if "imax 70mm" in labels_by_name:
-        return "IMAX 70mm"
+)
 
-    has_imax = any(
-        name == "imax" or name.startswith("imax ") for name in labels_by_name
-    )
-    if "imax with laser" in labels_by_name:
-        return "IMAX with Laser"
-    if has_imax:
-        return "IMAX"
 
-    for preferred in FORMAT_PRIORITY:
-        if preferred in labels_by_name:
-            return labels_by_name[preferred]
+def showtime_formats(header, group, showtime):
+    """Preserve explicit formats, augmenting them with known auditorium features."""
+    labels = {}
 
-    for name in showtime_names:
+    def add(name):
         label = canonical_format_label(name)
-        if normalized_text(label) not in GENERIC_FORMAT_NAMES:
-            return label
+        if not label or normalized_text(label) in {"format", "premium format"}:
+            return
+        labels[label] = None
 
-    for name in amenity_names:
-        if is_format_amenity(name):
-            return canonical_format_label(name)
-
-    return canonical_format_label(format_header)
+    for item in showtime.get("filmFormat") or []:
+        add(item["filterName"])
+    add(header)
+    for name in [*group_amenity_names(group), *group["amenityString"].split(",")]:
+        key = normalized_text(name)
+        if key == "prime 3d at amc":
+            add("PRIME at AMC")
+            add("3D")
+        elif key in FORMAT_LABEL_ALIASES:
+            add(name)
+    # Prefer the specific label on cards. The broader preset still matches it.
+    if "IMAX with Laser" in labels or "IMAX 70mm" in labels:
+        labels.pop("IMAX", None)
+    if "RealD 3D" in labels:
+        labels.pop("3D", None)
+    return list(labels) or [header]
 
 
 def amenity_groups(movie):
@@ -335,13 +308,15 @@ def normalize_showtimes(movies):
                 if showtime["type"] != "available" or showtime["expired"]:
                     continue
                 show_date, show_time = showtime["ticketingDate"].split("+", 1)
+                formats = showtime_formats(format_name, group, showtime)
                 normalized.append(
                     {
                         "movieTitle": movie_title,
                         "date": show_date,
                         "time": show_time,
                         "displayTime": display_showtime_time(show_time),
-                        "format": showtime_format(format_name, group, showtime),
+                        "format": formats[0],
+                        "formats": formats,
                         "amenities": amenity_text,
                         "showtimeHashCode": showtime["showtimeHashCode"],
                         "ticketUrl": showtime["ticketingJumpPageURL"],
