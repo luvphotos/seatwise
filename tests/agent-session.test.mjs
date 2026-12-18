@@ -72,3 +72,75 @@ test("picks from two movies and the manual search all become cards", async (t) =
   assert.equal(agent.currentMovie(), "Other");
   assert.equal(agent.inspect(turn.matches[1]), true);
 });
+
+test("the person can edit Claude's filters and take it back", async (t) => {
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json(raw, { headers: { "X-Checked": String(Date.now()) } }),
+  );
+  const shows = [
+    show(1, "Example"),
+    { ...show(2, "Example"), time: "13:00", displayTime: "1:00 PM" },
+    show(3, "Other"),
+  ];
+  const agent = createAgent({
+    seed: () => structuredClone(filters),
+    source: () => ({ shows, key: "k", time: Date.now(), maps: new Map(), rows: [], stats: {} }),
+    brand: () => "Other",
+    today,
+    auditoriums: { ready: Promise.resolve(), apply() {} },
+    listingQuery: () => "k",
+    paint() {},
+    inspect() {},
+  });
+  const replies = [
+    // Looking at everything first doesn't make it a search for any movie.
+    ["find_showtimes", { start: today, end: today, movie: "", formats: [], areas: [], zip: "", radius: 0 }],
+    ["find_showtimes", { start: today, end: today, movie: "Example", formats: [], areas: [], zip: "", radius: 0, earliest: "18:00" }],
+    ["check_seats", { showtimes: ["s2"], party: 2, zone: "center", show_map: false }],
+    ["show_results", { picks: ["s2.1"], reply: "Here." }],
+  ];
+  const signal = new AbortController().signal;
+  const seen = [];
+  let body;
+  const ask = (script) =>
+    agent.converse({
+      text: "tonight after 6",
+      history: [],
+      displayed: [],
+      signal,
+      onBrief: (b) => seen.push(b),
+      api: async (_, sent) => {
+        body ??= sent;
+        const [name, input] = script.shift();
+        return Response.json({ content: [{ type: "tool_use", id: "t" + script.length, name, input }] });
+      },
+    });
+  const turn = await ask(replies);
+  assert.deepEqual(turn.previous, { brief: null });
+  // Each step reports what it set, before the answer arrives.
+  assert.equal(seen[1].earliest, "18:00");
+  assert.equal(seen.at(-1).zone, "center");
+  const first = agent.brief();
+  assert.deepEqual([first.movies, first.party], [["Example"], 2]);
+  assert.equal(agent.edited(), false);
+
+  const edit = await agent.refine({ ...first, earliest: "", party: 3 }, signal);
+  assert.deepEqual(agent.top().map((r) => r.id).sort(), [id(1), id(2)]);
+  assert.ok(agent.top().every((r) => r.group.length === 3));
+  assert.deepEqual(edit.previous.brief, first);
+  assert.equal(agent.edited(), true);
+  const { data } = agent.context([]);
+  assert.deepEqual(data.changedByPerson.sort(), ["earliest", "party"]);
+  assert.equal(data.currentFilters.party, 3);
+
+  // An edit nothing fits leaves the search alone.
+  await assert.rejects(agent.refine({ ...first, earliest: "23:00" }, signal), /No showtimes fit/);
+  assert.equal(agent.brief().party, 3);
+
+  await agent.restore(edit.previous, signal);
+  assert.deepEqual(agent.brief(), first);
+  assert.deepEqual(agent.top().map((r) => r.id), [id(1)]);
+  assert.equal(agent.edited(), false);
+  assert.equal((await agent.restore({ brief: null }, signal)).matches, false);
+  assert.equal(agent.brief(), null);
+});

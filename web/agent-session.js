@@ -4,6 +4,8 @@ import { prepare, roomScore } from "./ranking.mjs?v=5";
 import { loadMaps } from "./live-map.mjs";
 import { createTools, hints, opening, runTurn } from "./claude-agent.mjs";
 import { readReply } from "./reply-stream.mjs";
+import { changedFields, factNames, facts, same, spread } from "./ai-filters.mjs";
+import { attributes } from "./experience.mjs";
 
 export function createAgent({
   seed,
@@ -19,6 +21,9 @@ export function createAgent({
   // Claude may check several batches before it answers. Keep the board still
   // until then instead of swapping the results each time.
   let held = false;
+  // Filters the person changed by hand, until Claude's next search moves on.
+  let edits = {};
+  let known = [];
   const show = (stop) => {
     if (!held) paint(session, { running: !!running, stop });
   };
@@ -36,7 +41,8 @@ export function createAgent({
         }),
         // Background only. The person's own words decide.
         filters: hints(seed()),
-        ...(session ? { lastSearch: hints(session.p) } : {}),
+        ...(tools.brief() ? { currentFilters: facts(tools.brief()) } : {}),
+        ...(kept().length ? { changedByPerson: kept() } : {}),
         titles: [...new Set(shows.map((s) => s.movieTitle))]
           .slice(0, 20)
           .map((n) => n.slice(0, 70)),
@@ -56,6 +62,17 @@ export function createAgent({
           })),
       },
     };
+  }
+  // Edits that still stand, by the names Claude sees.
+  function kept() {
+    const brief = tools.brief();
+    return [
+      ...new Set(
+        Object.keys(edits)
+          .filter((k) => brief && same(brief[k], edits[k]))
+          .map((k) => factNames[k] ?? k),
+      ),
+    ];
   }
   function stats() {
     return {
@@ -86,6 +103,9 @@ export function createAgent({
     };
   }
   async function listings(key, signal) {
+    return (known = await catalogue(key, signal));
+  }
+  async function catalogue(key, signal) {
     const src = source();
     if (src.key === key && Date.now() - src.time < 300000) return src.shows;
     if (lastCatalog?.key === key && Date.now() - lastCatalog.time < 300000)
@@ -144,12 +164,13 @@ export function createAgent({
         } else active.missing++;
         if (!timer) timer = setTimeout(update, 200);
       }
-      update();
+      // A refined search shows its first matches, not an empty board.
+      if (!active.refined) update();
       const ids = [];
       const cache = source().maps;
       for (const show of pending) {
         const old = active.cache?.get(show.id) ?? cache.get(show.id);
-        if (old?.layout && old.checked > Date.now() / 1000 - 45) receive(old);
+        if (old?.layout && old.checked > Date.now() / 1000 - (active.refined ? 180 : 45)) receive(old);
         else ids.push(show.id);
       }
       active.cache = null;
@@ -170,11 +191,51 @@ export function createAgent({
     }
     return result;
   }
-  async function apply(changes, signal, restore, all) {
+  // Search again with the person's own version of Claude's filters.
+  async function refine(want, signal) {
+    const before = tools.brief();
+    const old = session?.maps;
+    const engine = await tools.refine(want, signal);
+    for (const k of changedFields(before, tools.brief()))
+      edits[k] = tools.brief()[k];
+    initial ??= structuredClone(read());
+    const fresh = (s) => old?.get(s.id)?.checked > Date.now() / 1000 - 180;
+    const ready = engine.candidates.filter(fresh);
+    const rest = spread(engine.candidates.filter((s) => !fresh(s)));
+    session = {
+      ...engine,
+      candidates: [...ready, ...rest],
+      shows: new Map(engine.candidates.map((s) => [s.id, s])),
+      cache: old,
+      maps: new Map(),
+      results: [],
+      missing: 0,
+      refined: true,
+    };
+    // Maps already loaded answer at once. Top up with a few more.
+    const result = await scan(signal, false, [
+      ...ready,
+      ...rest.slice(0, Math.max(6, 24 - ready.length)),
+    ]);
+    result.previous = { brief: before };
+    return result;
+  }
+  // Undo goes back to the search before, or to the manual results if this
+  // was the first one.
+  async function restore({ brief }, signal) {
+    if (brief) {
+      const result = await refine(brief, signal);
+      edits = {};
+      return { text: "Restored your previous search.\n" + result.text, matches: true };
+    }
+    clearAgent();
+    return { text: "Cleared that search.", matches: false };
+  }
+  async function apply(changes, signal, all) {
     // Keep to the showtimes Claude found rather than every listing.
-    if (all && session && !restore && !changes.length) return scan(signal, true);
+    if (all && session && !changes.length) return scan(signal, true);
     const previous = structuredClone(read());
-    const draft = restore ?? plan(previous, changes, today);
+    const draft = plan(previous, changes, today);
     const shows = await listings(listingQuery(draft), signal);
     signal.throwIfAborted();
     const next = investigator(draft, shows, brand);
@@ -188,8 +249,8 @@ export function createAgent({
       missing: 0,
     };
     const result = await scan(signal, all);
-    if (!restore && JSON.stringify(previous) !== JSON.stringify(session.p))
-      result.previous = previous;
+    if (JSON.stringify(previous) !== JSON.stringify(session.p))
+      result.previous = { brief: null };
     return result;
   }
   // Claude picked these showtimes. Re-score every map already loaded under
@@ -300,10 +361,12 @@ export function createAgent({
     signal,
     onStep,
     onReply,
+    onBrief,
   }) {
     const previous = structuredClone(read());
     const before = session;
-    tools.begin();
+    const brief = tools.brief();
+    tools.begin(onBrief);
     held = true;
     let turn;
     try {
@@ -320,9 +383,9 @@ export function createAgent({
     } finally {
       held = false;
     }
-    if (session && JSON.stringify(previous) !== JSON.stringify(session.p)) {
+    if (session && !same(brief, tools.brief())) {
       initial ??= previous;
-      turn.previous = previous;
+      turn.previous = { brief };
     }
     // Show the exact seats Claude chose, from maps that are still loaded.
     const chosen = new Map();
@@ -356,15 +419,41 @@ export function createAgent({
     if (session && (picks.length || session !== before)) show();
     return turn;
   }
+  function clearAgent() {
+    running?.abort();
+    session = initial = lastCatalog = null;
+    edits = {};
+    tools.reset();
+    paint(null);
+  }
+  // What the filter editors can offer, from the listings last searched.
+  function choices() {
+    const shows = known.length ? known : source().shows;
+    const names = (values) => [...new Set(values)].sort((a, b) => a.localeCompare(b));
+    const count = new Map();
+    for (const s of shows)
+      count.set(s.movieTitle, (count.get(s.movieTitle) ?? 0) + 1);
+    return {
+      movies: [...count].sort((a, b) => b[1] - a[1]).map(([name]) => name),
+      theaters: names(shows.map((s) => s.name)),
+      formats: names(shows.flatMap((s) => [...attributes(s)])),
+      painted: seed().zone === "custom",
+    };
+  }
   return {
     context,
     converse,
     apply,
+    refine,
+    restore,
+    choices,
+    brief: () => tools.brief(),
+    edited: () => kept().length > 0,
     progress: stats,
     currentMovie: () => rows()[0]?.movieTitle ?? read().movie,
     top: () => rows().slice(0, 3),
     more: (signal) =>
-      session ? scan(signal, false) : apply([], signal, null, false),
+      session ? scan(signal, false) : apply([], signal, false),
     canLoad: () =>
       !!session && !running && session.maps.size < session.candidates.length,
     inspect: (r) => {
@@ -378,12 +467,7 @@ export function createAgent({
       running?.abort();
       return !!running;
     },
-    clearAgent() {
-      running?.abort();
-      session = initial = lastCatalog = null;
-      tools.reset();
-      paint(null);
-    },
+    clearAgent,
     resume() {
       if (session) show();
     },

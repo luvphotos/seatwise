@@ -45,6 +45,7 @@ Never print, log or commit a token or API key. The Anthropic key is the Worker s
 
 Updated 2026-12-18. Replace this section when it changes. Git keeps the history.
 
+- **Not deployed yet:** a Filters / AI switch at the top of the side panel replaces the Quick search button, and the chat shows Claude's filters as chips the person can edit, remove or add (`web/ai-filters.mjs`, `web/filter-tray.js`). All 122 tests passed. Tried locally on desktop and phone sizes with scripted replies. The system prompt also changed (`currentFilters`, `changedByPerson`), so check a follow-up message with the real model after deploying.
 - **Themes:** The Theme button opens 12 palettes with light, dark and system modes. Format badges, scores and actions have distinct colors.
 - **Live:** `7bd461e`, Worker version `18da53bd-2b92-4b2a-864b-760521432eaa`. It is the theme update plus a clearer message when the connection drops during a Quick search reply.
 - **Verified:** All 114 tests passed. The live site showed 12 palettes, retained Lagoon in light mode after reload, displayed format badges and answered a Quick search question about center seats.

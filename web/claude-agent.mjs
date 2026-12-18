@@ -2,6 +2,7 @@
 // the key, instructions and tool list; the browser runs each tool against the
 // listings and seat maps it already loads, then sends the results back.
 import { draftReply } from "./reply-stream.mjs";
+import { combine } from "./ai-filters.mjs";
 import { plan, investigator } from "./seat-agent.mjs";
 import { validateListing } from "./quick-search.mjs";
 import { attributes } from "./experience.mjs";
@@ -354,10 +355,16 @@ export function createTools({
   examine,
 }) {
   let ids, shows, options, counts, checked, base, pool, titles;
+  // `brief` is the search behind the results on screen. `finds` are this
+  // message's lookups, and `used` the showtimes Claude went on to check.
+  let brief, finds, used, tell;
   // Each chat message searches afresh. IDs and loaded maps carry over.
-  function begin() {
+  function begin(onBrief) {
     pool = new Map();
     titles = new Set();
+    finds = [];
+    used = new Set();
+    tell = onBrief;
   }
   function reset() {
     ids = new Map();
@@ -365,7 +372,7 @@ export function createTools({
     options = new Map();
     counts = new Map();
     checked = new Map();
-    base = null;
+    base = brief = null;
     begin();
   }
   reset();
@@ -386,6 +393,66 @@ export function createTools({
     options.set(k, { id: show.id, group });
     return k;
   }
+
+  // Named tests, so an empty result can say which requirement ruled it out.
+  function testsFor({ theaters, earliest, latest, formats, captions }) {
+    const names = theaters.map(normalize);
+    return {
+      theater: (s) =>
+        !names.length || names.some((n) => normalize(s.name).includes(n)),
+      "start time": (s) =>
+        (!earliest || s.time >= earliest) && (!latest || s.time <= latest),
+      format: (s) => !formats.length || formats.some((f) => attributes(s).has(f)),
+      captions: (s) =>
+        captions === "include" || hasOpenCaptions(s) === (captions === "only"),
+    };
+  }
+  // Every showtime here was chosen on purpose. Keep only the seating rules,
+  // so the engine never hides one it was asked to check.
+  const seatingOnly = (draft, movies) => ({
+    ...draft,
+    movies,
+    brands: [],
+    theaters: [],
+    picks: [],
+    excluded: [],
+    preferredFormats: [],
+    bounds: "",
+    heated: false,
+    strictTime: false,
+    crowd: 100,
+    minSeat: 0,
+    minRoom: 0,
+  });
+  function seating(current, want) {
+    const changes = [];
+    const set = (field, value) => changes.push({ field, value: String(value) });
+    current = { ...current };
+    if (want.party) set("party", want.party);
+    if (want.zone === "custom") {
+      if (filters().zone !== "custom")
+        throw Error("The person hasn’t painted a seating area. Choose another zone.");
+      current.zone = "custom";
+      current.cells = filters().cells;
+    } else set("zone", want.zone);
+    // Seating rules come from this search, never from leftover filters.
+    set("layouts", want.layouts.join("|"));
+    set("blocks", want.blocks);
+    set("skip", want.skip);
+    set("access", want.access);
+    for (const side of ["sides", "front", "behind"])
+      set(side, want.open.includes(side));
+    return plan(current, changes, today);
+  }
+  const seatFacts = (want, draft) => ({
+    ...want,
+    party: draft.party,
+    zone: draft.zone,
+    layouts: draft.layouts,
+    blocks: draft.blocks,
+    skip: +draft.skip,
+    access: draft.access,
+  });
 
   async function find_showtimes(input, signal) {
     const text = (k) => (typeof input[k] === "string" ? input[k].trim() : "");
@@ -440,18 +507,21 @@ export function createTools({
           ? "include"
           : "hide";
     base.hideOpenCaptions = captions === "hide";
-    const theater = normalize(text("theater"));
     const formats = list("formats");
-    // Named tests, so an empty result can say which requirement ruled it out.
-    const tests = {
-      theater: (s) => !theater || normalize(s.name).includes(theater),
-      "start time": (s) =>
-        (!text("earliest") || s.time >= text("earliest")) &&
-        (!text("latest") || s.time <= text("latest")),
-      format: (s) => !formats.length || formats.some((f) => attributes(s).has(f)),
-      captions: (s) =>
-        captions === "include" || hasOpenCaptions(s) === (captions === "only"),
+    const want = {
+      movies: movie ? [movie] : [],
+      start: draft.start,
+      end: draft.end,
+      zip: draft.zip,
+      radius: draft.radius,
+      areas: draft.areas,
+      earliest: text("earliest"),
+      latest: text("latest"),
+      formats,
+      theaters: text("theater") ? [text("theater")] : [],
+      captions,
     };
+    const tests = testsFor(want);
     const listed = catalog.filter((s) => !movie || s.movieTitle === movie);
     const passes = (s, skip) =>
       Object.entries(tests).every(([name, test]) => name === skip || test(s));
@@ -489,6 +559,8 @@ export function createTools({
         .join("\n");
     }
     for (const s of found) pool.set(s.id, s);
+    finds.push({ want, ids: new Set(found.map((s) => s.id)) });
+    tell?.({ ...brief, ...want });
     const names = [...new Set(found.map((s) => s.movieTitle))];
     if (!movie && found.length > pageSize) {
       const summary = names
@@ -565,41 +637,46 @@ export function createTools({
       throw Error("Unknown showtime IDs: " + unknown.join(", ") + ". Call find_showtimes first.");
     const chosen = list.map((k) => shows.get(k));
     for (const s of chosen) titles.add(s.movieTitle);
-    const changes = [];
-    const set = (field, value) => changes.push({ field, value: String(value) });
-    if (Number.isInteger(input.party) && input.party > 0) set("party", input.party);
     const current = { ...(base ?? read()), movie: chosen[0].movieTitle };
-    if (input.zone === "painted") {
-      if (filters().zone !== "custom")
-        throw Error("The person hasn’t painted a seating area. Choose another zone.");
-      current.zone = "custom";
-      current.cells = filters().cells;
-    } else set("zone", input.zone || "anywhere");
-    // Seating rules come from this call, never from leftover filters.
-    set("layouts", (input.layouts ?? []).join("|"));
-    set("blocks", String(input.blocks ?? "").trim());
-    set("skip", input.skip_front_rows ?? 0);
-    set("access", input.avoid_accessible !== false);
-    for (const side of ["sides", "front", "behind"])
-      set(side, (input.keep_open ?? []).includes(side));
-    const draft = plan(current, changes, today);
+    const seats = {
+      party: Number.isInteger(input.party) && input.party > 0 ? input.party : 0,
+      zone: input.zone === "painted" ? "custom" : input.zone || "anywhere",
+      layouts: input.layouts ?? [],
+      blocks: String(input.blocks ?? "").trim(),
+      skip: input.skip_front_rows ?? 0,
+      access: input.avoid_accessible !== false,
+      open: ["sides", "front", "behind"].filter((k) =>
+        (input.keep_open ?? []).includes(k),
+      ),
+    };
+    const draft = seating(current, seats);
     base = draft;
-    // Claude has already chosen the showtimes. Keep only seating rules so the
-    // engine never hides a showing it was asked to check.
+    for (const s of chosen) used.add(s.id);
+    // A broad lookup often comes before a narrow one. The last to list a
+    // showtime says what Claude was really after.
+    const last = new Set(
+      [...used].map((id) => finds.findLast((f) => f.ids.has(id))),
+    );
+    const lookups = finds.filter((f) => last.has(f));
+    const want = lookups.length
+      ? combine(lookups.map((f) => f.want))
+      : (brief ?? {
+          movies: [...titles],
+          start: draft.start,
+          end: draft.end,
+          zip: draft.zip,
+          radius: draft.radius,
+          areas: draft.areas,
+          earliest: "",
+          latest: "",
+          formats: [],
+          theaters: [],
+          captions: draft.hideOpenCaptions === false ? "include" : "hide",
+        });
+    const searched = seatFacts({ ...want, open: seats.open }, draft);
+    tell?.(searched);
     const rules = {
-      ...draft,
-      movies: [...titles],
-      brands: [],
-      theaters: [],
-      picks: [],
-      excluded: [],
-      preferredFormats: [],
-      bounds: "",
-      heated: false,
-      strictTime: false,
-      crowd: 100,
-      minSeat: 0,
-      minRoom: 0,
+      ...seatingOnly(draft, [...titles]),
       hideOpenCaptions:
         draft.hideOpenCaptions !== false && !chosen.some(hasOpenCaptions),
     };
@@ -614,6 +691,7 @@ export function createTools({
     const engine = investigator(rules, scope, brand);
     const results = await examine(engine, chosen, signal);
     signal?.throwIfAborted();
+    brief = searched;
     const several = new Set(chosen.map((s) => s.movieTitle)).size > 1;
     return chosen
       .map((show, i) => {
@@ -684,10 +762,52 @@ export function createTools({
     return options.get(register(show, same ?? group));
   }
 
+  // The person changed Claude's filters. Search again with exactly those, no
+  // model needed. Nothing is kept unless some showtimes fit.
+  async function refine(want, signal) {
+    const changes = [
+      { field: "start", value: want.start },
+      { field: "end", value: want.end },
+      ...(want.areas.length
+        ? [{ field: "areas", value: want.areas.join("|") }]
+        : [
+            { field: "zip", value: want.zip },
+            { field: "radius", value: String(want.radius) },
+          ]),
+    ];
+    const draft = seating(plan(base ?? read(), changes, today), want);
+    const catalog = await listings(draft, signal);
+    signal?.throwIfAborted();
+    const tests = Object.values(testsFor(want));
+    const found = catalog.filter(
+      (s) =>
+        (!want.movies.length || want.movies.includes(s.movieTitle)) &&
+        tests.every((test) => test(s)),
+    );
+    if (!found.length)
+      throw Error("No showtimes fit that change, so I kept your last search.");
+    const movies = [...new Set(found.map((s) => s.movieTitle))];
+    base = {
+      ...draft,
+      movie: movies[0],
+      hideOpenCaptions: want.captions === "hide",
+    };
+    const engine = investigator(
+      { ...seatingOnly(base, movies), hideOpenCaptions: false },
+      found,
+      brand,
+    );
+    pool = new Map(found.map((s) => [s.id, s]));
+    brief = seatFacts({ ...want, start: draft.start, end: draft.end }, draft);
+    return engine;
+  }
+
   return {
     tools: { find_showtimes, check_seats },
     begin,
     reset,
+    refine,
+    brief: () => brief,
     option(k) {
       try {
         return resolve(k);

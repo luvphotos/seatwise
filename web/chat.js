@@ -3,6 +3,8 @@ import { shortcut } from "./chat-context.mjs";
 import { groupLabel, placementName } from "./grouping.mjs";
 import { stepText } from "./chat-steps.mjs";
 import { calm, createReveal } from "./reveal.mjs";
+import { createTray } from "./filter-tray.js";
+import { editNote, same } from "./ai-filters.mjs";
 const $ = (id) => document.getElementById(id);
 const history = [];
 const examples = [
@@ -24,6 +26,11 @@ export function openChat({
   currentMovie,
   progress,
   apply,
+  refine,
+  restore,
+  choices,
+  brief,
+  edited,
   canLoad,
   clearAgent,
   more,
@@ -34,13 +41,11 @@ export function openChat({
   today,
   working,
   showResults,
-  back,
 }) {
   const panel = document.createElement("section");
   panel.id = "quickChat";
+  panel.setAttribute("aria-label", "AI search");
   panel.innerHTML = `<div class="chatHead">
-   <div class="line"><h2>Quick search</h2><button class="link" id="chatBack">${icon("sliders-horizontal", 15)} Filters</button>
-    <button class="icon mobile" aria-label="Close chat" id="chatClose">${icon("x", 20)}</button></div>
    <div class="line"><span id="chatMovie"></span><button class="link" id="undoChat" title="Undo last chat search" hidden>Undo</button><button class="link" id="clearChat">Clear chat</button></div>
    </div>
    <div id="conversation" role="log" aria-live="polite"></div>
@@ -51,6 +56,13 @@ export function openChat({
    <small>Sending a message shares recent chat, filters and sample results with Claude. Your manual search stays separate.</small>
    </div>`;
   $("panel").append(panel);
+  const tray = createTray({
+    icon,
+    today,
+    choices,
+    run: (want) => rerun(want),
+  });
+  panel.querySelector(".chatHead").after(tray.node);
   const chat = $("conversation"),
     prompt = $("prompt"),
     send = $("fill"),
@@ -63,8 +75,24 @@ export function openChat({
     section;
   const controller = new AbortController(),
     signal = controller.signal;
-  $("chatBack").onclick = back;
-  $("chatClose").onclick = showResults;
+  // The search before a run of edits, so one Undo takes them all back.
+  let base;
+  const settleTray = () => tray.show(brief(), edited() ? "Edited by you" : "");
+  // Search again with the edited filters. A newer edit replaces one that is
+  // still loading.
+  function rerun(want) {
+    if (busy) {
+      busy.replace(want);
+      return;
+    }
+    base ??= { brief: brief() };
+    if (same(brief(), want) && same(base.brief, want)) {
+      base = undefined;
+      return settleTray();
+    }
+    const text = editNote(base.brief, want, today);
+    return submit(text || "Update filters", { want });
+  }
   function caption() {
     $("undoChat").hidden = !undo;
     $("chatMovie").textContent = (currentMovie() || "Choose a movie").replace(
@@ -207,8 +235,10 @@ export function openChat({
     history.length = 0;
     undo = proposal = undefined;
     displayed = [];
+    base = undefined;
     prompt.value = "";
     init();
+    settleTray();
   };
   for (const example of examples)
     add($("chatExamples"), "button", example).onclick = () => {
@@ -227,6 +257,8 @@ export function openChat({
   };
   form.onsubmit = async (e) => {
     e.preventDefault();
+    // Finish an edit that is still waiting, so Claude sees it.
+    if (tray.waiting) await tray.flush();
     submit(prompt.value.trim());
   };
   // While Claude works, the send button stops it instead.
@@ -252,7 +284,12 @@ export function openChat({
       direct ?? shortcut(text, { suggestion: proposal, undo, more: canLoad() });
     const own = new AbortController();
     const live = AbortSignal.any([signal, own.signal]);
+    let newer;
     occupy({
+      replace(want) {
+        newer = want;
+        own.abort();
+      },
       // Keep the results of a plain map check. Anything else just stops.
       cancel: () => (command && stop()) || own.abort(),
     });
@@ -264,10 +301,12 @@ export function openChat({
     const oldMatches = chat.querySelector(".chatMatches");
     const oldProposal = chat.querySelector(".chatSuggestion");
     begin();
-    line("user", text);
+    line("user" + (command?.want ? " edit" : ""), text);
     const work = activity(
       command ? "Checking showtimes and seat maps…" : "Thinking…",
     );
+    if (command) tray.searching(true);
+    else tray.work(true);
     settle(true);
     const save = (role, text) => {
       history.push({ role, text });
@@ -313,23 +352,23 @@ export function openChat({
         watch();
         const report = command.more
           ? await more(live)
-          : await apply(
-              command.changes,
-              live,
-              command.undo ? undo : null,
-              exhaustive,
-            );
+          : command.undo
+            ? await restore(undo, live)
+            : command.want
+              ? await refine(command.want, live)
+              : await apply(command.changes, live, exhaustive);
         if (signal.aborted) return;
+        live.throwIfAborted();
         if (command.undo) undo = null;
+        else if (command.want) undo = base;
         else if (report.previous) undo = report.previous;
+        base = undefined;
         proposal = null;
-        matches = top();
-        answer =
-          (command.undo ? "Restored your previous chat search.\n" : "") +
-          // Checking more keeps the same search, which is already on screen.
-          (command.more || command.all
-            ? report.text.slice(report.text.lastIndexOf("\n") + 1)
-            : report.text);
+        if (report.matches === false) search = false;
+        else matches = top();
+        // The filters above already say what was searched.
+        const counts = report.text.slice(report.text.lastIndexOf("\n") + 1);
+        answer = command.undo && search ? "Restored your last search. " + counts : counts;
       } else {
         // Claude looks up showtimes, checks seat maps and picks the results.
         const turn = await converse({
@@ -351,8 +390,11 @@ export function openChat({
             };
           },
           onReply: say,
+          onBrief: (want) => tray.show(want),
         });
         if (signal.aborted) return;
+        tray.work(false);
+        settleTray();
         search = turn.searched;
         if (turn.previous) undo = turn.previous;
         proposal = null;
@@ -385,10 +427,13 @@ export function openChat({
       if (search || matches.length) results(search, matches);
     } catch (err) {
       if (signal.aborted) return;
+      if (newer) return section.remove();
       // Show whatever was found before it stopped.
       resume();
       response?.remove();
       work.remove();
+      if (base && !same(base.brief, brief())) undo = base;
+      base = undefined;
       line("status", own.signal.aborted ? "Stopped." : err.message);
       if (err.name === "SearchError") {
         save("user", text);
@@ -403,14 +448,37 @@ export function openChat({
         chat.removeAttribute("aria-busy");
         occupy(null);
         caption();
+        tray.work(false);
+        tray.searching(false);
+        if (newer) {
+          chat.querySelector(".turn:last-child") ?? begin();
+          section = chat.querySelector(".turn:last-child");
+          rerun(newer);
+        } else if (!tray.waiting) settleTray();
       }
     }
   }
   init();
+  settleTray();
+  let place = 0;
   return {
     check,
+    // Keep an idle chat as it is while the manual filters are open.
+    hide() {
+      if (busy) return false;
+      settleTray();
+      place = chat.scrollTop;
+      panel.hidden = true;
+      return true;
+    },
+    show() {
+      panel.hidden = false;
+      chat.scrollTop = place;
+      prompt.focus({ preventScroll: true });
+    },
     close() {
       controller.abort();
+      tray.drop();
       panel.remove();
     },
   };

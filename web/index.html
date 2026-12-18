@@ -35,7 +35,7 @@
     />
     <meta name="twitter:card" content="summary_large_image" />
     <script src="theme.js"></script>
-    <link rel="stylesheet" href="style.css?v=20261218-23" />
+    <link rel="stylesheet" href="style.css?v=20261218-24" />
   </head>
   <body>
     <header>
@@ -55,8 +55,8 @@
           <i data-i="bookmark"></i>Saved <span id="savedCount">0</span>
         </button>
       </nav>
-      <button id="quick" aria-label="Quick search">
-        <i data-i="sparkles"></i>Quick search
+      <button id="quick" aria-label="AI search">
+        <i data-i="sparkles"></i>AI search
       </button>
       <button id="themePicker" aria-label="Appearance" aria-haspopup="dialog" aria-controls="appearance">
         <span id="themeIcon" aria-hidden="true"></span><span>Theme</span>
@@ -91,18 +91,28 @@
     </dialog>
     <div class="shell">
       <aside id="panel">
+        <div class="panelTop">
+          <div class="modes" role="group" aria-label="Search mode">
+            <button type="button" id="filterMode" aria-pressed="true">
+              <i data-i="sliders-horizontal"></i>Filters
+            </button>
+            <button type="button" id="aiMode" aria-pressed="false">
+              <i data-i="sparkles"></i>AI
+            </button>
+          </div>
+          <button
+            type="button"
+            class="icon mobile"
+            id="closePanel"
+            aria-label="Close search panel"
+          >
+            <i data-i="x"></i>
+          </button>
+        </div>
         <form id="filters">
           <div class="line">
             <h2>Search filters</h2>
-            <button type="button" class="link" id="reset">Reset</button
-            ><button
-              type="button"
-              class="icon mobile"
-              id="closePanel"
-              aria-label="Close filters"
-            >
-              <i data-i="x"></i>
-            </button>
+            <button type="button" class="link" id="reset">Reset</button>
           </div>
           <div class="filterTabs" role="group" aria-label="Filter sections">
             <button type="button" aria-controls="basic" aria-pressed="true">
@@ -444,6 +454,6 @@
       </div>
       <div id="content"></div>
     </dialog>
-    <script type="module" src="main.js?v=20261218-32"></script>
+    <script type="module" src="main.js?v=20261218-33"></script>
   </body>
 </html>

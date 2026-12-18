@@ -48,7 +48,9 @@ Anyone with the link can search and open seat maps without an account. Saved scr
 
 ### Quick search
 
-**Quick search** starts with a copy of your search. Try “Find five seats in Manhattan south of CCNY. Two of us want to sit together in the center. The other three can sit anywhere.” Tap a result to inspect the actual seat map. Choose **Filters** to return to your unchanged manual search. Clear chat to start over.
+Use the **Filters / AI** switch above the side panel to change how you search. Each mode keeps its own results, so switching never changes the other. In **AI** mode, try “Find five seats in Manhattan south of CCNY. Two of us want to sit together in the center. The other three can sit anywhere.” Tap a result to inspect the actual seat map. Clear chat to start over.
+
+**Claude’s filters** lists what Claude searched for: movie, dates, place, times, formats, theaters, group size and seating rules. It fills in while Claude works. Tap a filter to change it, use × to remove it or **Add** for another. The results update without a model call, **Undo** takes a run of edits back, and Claude keeps to your edits in later messages.
 
 The chat lists each lookup as it happens, then writes the answer as Claude produces it. Choose **Stop** to end it early. On a computer, drag the line beside the chat to resize it, or double-click the line to reset it. Quick search results use the same layouts, column slider, heatmap and sorting as a manual search.
 

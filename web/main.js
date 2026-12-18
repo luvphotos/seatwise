@@ -1219,15 +1219,13 @@ function openFilters() {
   $("closePanel").focus({ preventScroll: true });
 }
 $("toggle").onclick = () => {
-  if (phone.matches) {
-    leaveChat();
-    return openFilters();
-  }
+  if (phone.matches) return openFilters();
   document.body.classList.toggle("collapsed");
   rememberDisplay();
   render();
 };
-$("closePanel").onclick = () => $("phoneFilters").close();
+$("closePanel").onclick = () =>
+  aiOpen() ? showChatResults() : $("phoneFilters").close();
 $("viewOptions").onclick = () => $("displaySheet").showModal();
 $("displayDone").onclick = $("closeDisplay").onclick = () =>
   $("displaySheet").close();
@@ -2235,7 +2233,7 @@ function paintAgent(state, { running = false, stop } = {}) {
     state.shows.get(results[0]?.id) ?? state.candidates[0],
     {
       eyebrow:
-        "Quick search · " +
+        "AI search · " +
         esc(p.areas.length ? p.areas.join(", ") : p.zip + " · " + p.radius + " mi"),
       heading:
         titles.length > 2
@@ -2299,30 +2297,40 @@ for (const [name, value] of Object.entries({
   chatSizer.setAttribute(name, value);
 document.querySelector(".shell main").before(chatSizer);
 sizeChat(document.querySelector(".shell"), chatSizer, () => render());
+const aiOpen = () => document.body.classList.contains("chatting");
+function showMode(ai) {
+  document.body.classList.toggle("chatting", ai);
+  $("filters").hidden = ai;
+  $("aiMode").setAttribute("aria-pressed", ai);
+  $("filterMode").setAttribute("aria-pressed", !ai);
+  save("searchMode", ai ? "ai" : "filters");
+}
+// Both searches stay as they were. Switching only changes which one shows.
 function leaveChat() {
-  document.body.classList.remove("chatting");
-  chat?.close();
-  chat = null;
-  paintAgent(null);
-  $("filters").hidden = false;
-  $("quick").setAttribute("aria-pressed", "false");
+  if (!aiOpen()) return;
+  if (!chat.hide()) {
+    chat.close();
+    chat = null;
+  }
+  showMode(false);
+  if (board) paintAgent(null);
+  else render();
 }
 function showChatResults() {
   $("phoneFilters").close();
   scrollTo(0, 0);
 }
-$("quick").onclick = () => {
-  if (hosted) {
-    document.body.classList.remove("collapsed");
-    if (phone.matches) $("phoneFilters").showModal();
-    if (chat) {
-      $("prompt").focus();
-      return;
-    }
-    $("filters").hidden = true;
-    $("quick").setAttribute("aria-pressed", "true");
-    document.body.classList.add("chatting");
-    agent.resume();
+function openAi() {
+  document.body.classList.remove("collapsed");
+  if (phone.matches && !$("phoneFilters").open) $("phoneFilters").showModal();
+  if (aiOpen()) {
+    $("prompt").focus();
+    return;
+  }
+  showMode(true);
+  agent.resume();
+  if (chat) chat.show();
+  else
     chat = openChat({
       icon,
       api,
@@ -2331,14 +2339,13 @@ $("quick").onclick = () => {
       working: (on) =>
         document.querySelector("main").classList.toggle("looking", on),
       showResults: showChatResults,
-      back: () => {
-        leaveChat();
-        $("reset").focus({ preventScroll: true });
-      },
     });
-    render();
-    return;
-  }
+  render();
+}
+$("filterMode").onclick = leaveChat;
+$("aiMode").onclick = openAi;
+$("quick").onclick = () => {
+  if (hosted) return openAi();
   modal(
     "Quick search",
     '<p>This local shortcut recognizes movie titles, group sizes, chains, formats and seat positions. Use the Cloudflare version for chat.</p><textarea id="prompt" rows="4" maxlength="600" placeholder="Dune, 3 seats together, AMC, IMAX, center, prefer recliners"></textarea><p id="note"></p><button class="primary" id="fill">Fill in filters</button>',
@@ -2573,3 +2580,12 @@ if (shareError)
   $("progress").textContent =
     "Choose My search or set new filters to continue.";
 else search(false, true);
+// Come back to the mode used last. On phones the panel opens on request.
+if (
+  hosted &&
+  !sharedTab &&
+  !phone.matches &&
+  !document.body.classList.contains("collapsed") &&
+  stored("searchMode", "filters") === "ai"
+)
+  openAi();

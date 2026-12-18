@@ -88,7 +88,7 @@ function calendar(menu, field, choose, icon) {
   render();
 }
 function clock(menu, field, choose) {
-  const [h, m] = (field.value || (field.id === "latest" ? "23:59" : "12:00"))
+  const [h, m] = (field.value || (/latest$/i.test(field.id) ? "23:59" : "12:00"))
     .split(":")
     .map(Number);
   const parts = [h % 12 || 12, m, h >= 12 ? "PM" : "AM"];
