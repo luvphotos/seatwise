@@ -1,5 +1,5 @@
 import { createHome } from "./home.js";
-import { initAppearance } from "./appearance.js";
+import { initSettings, openUnder } from "./settings-box.js";
 import { hasOpenCaptions } from "./listings.mjs";
 import { previewQuery, searchHash, sharedSearch } from "./share.mjs";
 import { initPickers, syncPickers } from "./pickers.js";
@@ -68,7 +68,7 @@ const icon = (name, size = 17) =>
   name +
   '"/></svg>';
 all("[data-i]").forEach((e) => (e.outerHTML = icon(e.dataset.i)));
-initAppearance(icon);
+initSettings();
 const esc = (s) =>
   String(s ?? "")
     .replaceAll("&", "&amp;")
@@ -717,11 +717,7 @@ function openPlace(then) {
   $("placeRadius").value = $("radius").value;
   $("placeError").textContent = "";
   syncPickers();
-  dialog.showModal();
-  const { right, bottom } = $("placeButton").getBoundingClientRect();
-  dialog.style.left =
-    Math.max(12, Math.min(right, innerWidth - 12) - dialog.offsetWidth) + "px";
-  dialog.style.top = bottom + 10 + "px";
+  openUnder($("placeButton"), dialog);
 }
 function usePlace(names) {
   $("placePicker").close();
@@ -736,9 +732,6 @@ function usePlace(names) {
 }
 $("placeButton").onclick = () => openPlace();
 $("closePlace").onclick = () => $("placePicker").close();
-$("placePicker").onclick = (e) => {
-  if (e.target === $("placePicker")) $("placePicker").close();
-};
 $("placeForm").onsubmit = (e) => {
   e.preventDefault();
   $("zip").value = $("placeZip").value;

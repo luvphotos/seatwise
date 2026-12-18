@@ -35,8 +35,8 @@
     />
     <meta name="twitter:card" content="summary_large_image" />
     <script src="theme.js"></script>
-    <link rel="stylesheet" href="style.css?v=20261218-30" />
-    <link rel="stylesheet" href="home.css?v=9" />
+    <link rel="stylesheet" href="style.css?v=20261218-32" />
+    <link rel="stylesheet" href="home.css?v=10" />
   </head>
   <body>
     <header>
@@ -63,11 +63,11 @@
       <button id="quick" aria-label="AI search">
         <i data-i="sparkles"></i>AI search
       </button>
-      <button id="themePicker" aria-label="Appearance" aria-haspopup="dialog" aria-controls="appearance">
-        <span id="themeIcon" aria-hidden="true"></span><span>Theme</span>
+      <button id="settingsButton" aria-label="Settings" title="Settings" aria-haspopup="dialog">
+        <i data-i="settings"></i>
       </button>
     </header>
-    <dialog id="placePicker" aria-labelledby="placeTitle">
+    <dialog id="placePicker" class="barBox" aria-labelledby="placeTitle">
       <div class="line">
         <h2 id="placeTitle">Your location</h2>
         <button class="icon" id="closePlace" aria-label="Close location"><i data-i="x"></i></button>
@@ -83,20 +83,16 @@
         <button type="button" class="link" id="placeAreas">Choose New York areas instead</button>
       </form>
     </dialog>
-    <dialog id="appearance" aria-labelledby="appearanceTitle">
+    <dialog id="settingsBox" class="barBox" aria-labelledby="settingsTitle">
       <div class="line">
-        <h2 id="appearanceTitle">Appearance</h2>
-        <button class="icon" id="closeAppearance" aria-label="Close appearance"><i data-i="x"></i></button>
+        <h2 id="settingsTitle">Settings</h2>
+        <button class="icon" id="closeSettings" aria-label="Close settings"><i data-i="x"></i></button>
       </div>
-      <div id="themeModes" role="group" aria-label="Brightness">
+      <h3 id="themeLabel">Theme</h3>
+      <div id="themeModes" role="group" aria-labelledby="themeLabel">
         <button data-mode="light"><i data-i="sun"></i>Light</button>
         <button data-mode="dark"><i data-i="moon"></i>Dark</button>
         <button data-mode="system"><i data-i="monitor"></i>System</button>
-      </div>
-      <div id="palettes" role="group" aria-label="Color palette"></div>
-      <div class="line themeActions">
-        <button id="resetAppearance" class="link">Restore default</button>
-        <button id="doneAppearance" class="primary">Done</button>
       </div>
     </dialog>
     <dialog id="phoneFilters" aria-label="Search filters"></dialog>
@@ -476,6 +472,6 @@
       </div>
       <div id="content"></div>
     </dialog>
-    <script type="module" src="main.js?v=20261218-46"></script>
+    <script type="module" src="main.js?v=20261218-47"></script>
   </body>
 </html>

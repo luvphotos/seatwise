@@ -96,7 +96,7 @@ body.browsing #quick {
 }
 /* The picture is the hero. Words sit in one strip along its dark lower edge. */
 #spotlight {
-  --dark: #06080c;
+  --dark: #0a0b0c;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -161,14 +161,14 @@ body.browsing #quick {
   background: linear-gradient(
     0deg,
     var(--dark) 0%,
-    #06080cd9 14%,
-    #06080c80 27%,
+    #0a0b0cd9 14%,
+    #0a0b0c80 27%,
     transparent 44%
   );
 }
 /* This picture already ends in dark ground. */
 [data-frame="standoff"] #heroArt::after {
-  background: linear-gradient(0deg, var(--dark) 0%, #06080c66 14%, transparent 28%);
+  background: linear-gradient(0deg, var(--dark) 0%, #0a0b0c66 14%, transparent 28%);
 }
 #heroText {
   flex: 1;
@@ -330,11 +330,11 @@ body.browsing #quick {
 }
 #featureFind {
   background: white;
-  color: #0a0d12;
+  color: #131416;
   border: 0;
 }
 #featureFind:hover {
-  background: #dfe4ec;
+  background: #e2e2e5;
 }
 .featureButtons a,
 #watch {
@@ -679,7 +679,7 @@ body.browsing #quick {
   }
   #heroArt::after,
   [data-frame="standoff"] #heroArt::after {
-    background: linear-gradient(0deg, var(--dark) 130px, #06080ca6 210px, transparent 52%);
+    background: linear-gradient(0deg, var(--dark) 130px, #0a0b0ca6 210px, transparent 52%);
   }
   #heroArt .figure {
     object-position: 53% 0;
@@ -795,7 +795,7 @@ body.browsing #quick {
   }
   .browsing #placeButton,
   .browsing #quick,
-  .browsing #themePicker {
+  .browsing #settingsButton {
     width: 35px;
   }
 }

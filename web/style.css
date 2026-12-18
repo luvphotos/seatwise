@@ -11,87 +11,21 @@
   color: var(--ink);
   background: var(--page);
 }
-:root,
-[data-palette="cobalt"] {
-  --blue: light-dark(#005bcc, #55aaff);
-  --action: light-dark(#005bcc, #0966db);
-  --page: light-dark(#f2f6fc, #020407);
-  --surface: light-dark(white, #0b1018);
-}
-[data-palette="graphite"] {
-  --blue: light-dark(#32343a, #e2e3e6);
-  --action: light-dark(#32343a, #44464d);
-  --page: light-dark(#f3f3f3, #000000);
-  --surface: light-dark(white, #111111);
-}
-[data-palette="glacier"] {
-  --blue: light-dark(#006b90, #55d9ff);
-  --action: light-dark(#006b90, #007399);
-  --page: light-dark(#ecf7fc, #02101a);
-  --surface: light-dark(white, #0a1c2a);
-}
-[data-palette="lagoon"] {
-  --blue: light-dark(#006d67, #32e4c7);
-  --action: light-dark(#006d67, #00776c);
-  --page: light-dark(#ecf8f6, #031110);
-  --surface: light-dark(white, #09211f);
-}
-[data-palette="evergreen"] {
-  --blue: light-dark(#156738, #60e998);
-  --action: light-dark(#156738, #14753e);
-  --page: light-dark(#eff8ef, #041008);
-  --surface: light-dark(white, #0b1e12);
-}
-[data-palette="olive"] {
-  --blue: light-dark(#526412, #c6e960);
-  --action: light-dark(#526412, #596911);
-  --page: light-dark(#f5f7e9, #0c1004);
-  --surface: light-dark(white, #181f0f);
-}
-[data-palette="honey"] {
-  --blue: light-dark(#885000, #ffca55);
-  --action: light-dark(#885000, #965700);
-  --page: light-dark(#fff8e6, #130e04);
-  --surface: light-dark(white, #231b0d);
-}
-[data-palette="ember"] {
-  --blue: light-dark(#b43c09, #ff904c);
-  --action: light-dark(#b43c09, #c0440a);
-  --page: light-dark(#fff3ec, #160b06);
-  --surface: light-dark(white, #25150f);
-}
-[data-palette="cherry"] {
-  --blue: light-dark(#bc1235, #ff637d);
-  --action: light-dark(#bc1235, #d1173c);
-  --page: light-dark(#fff1f3, #100407);
-  --surface: light-dark(white, #210d12);
-}
-[data-palette="rose"] {
-  --blue: light-dark(#a31b62, #ff86bd);
-  --action: light-dark(#a31b62, #ba216e);
-  --page: light-dark(#fff2f8, #140711);
-  --surface: light-dark(white, #24101e);
-}
-[data-palette="orchid"] {
-  --blue: light-dark(#7926bf, #cc90ff);
-  --action: light-dark(#7926bf, #8836d2);
-  --page: light-dark(#f8f1ff, #0e0618);
-  --surface: light-dark(white, #1d102c);
-}
-[data-palette="indigo"] {
-  --blue: light-dark(#4939cf, #9f9bff);
-  --action: light-dark(#4939cf, #5647de);
-  --page: light-dark(#f2f3ff, #07081b);
-  --surface: light-dark(white, #12142e);
-}
-:root,
-#palettes button {
-  --ink: color-mix(in srgb, var(--page) 5%, light-dark(#10141d, white));
-  --muted: color-mix(in srgb, var(--ink) 69%, var(--surface));
-  --line: color-mix(in srgb, var(--ink) 13%, var(--surface));
-  --outline: color-mix(in srgb, var(--ink) 23%, var(--surface));
-  --pale: color-mix(in srgb, var(--blue) 13%, var(--surface));
-  --navy: #060a10;
+/* Graphite: neutral grays, so posters, format names and scores carry the color.
+   `--blue` is the accent and `--action` fills the main buttons. */
+:root {
+  --blue: light-dark(#2b2c30, #e6e6e9);
+  --action: light-dark(#222327, #ededf0);
+  --on-action: light-dark(white, #131416);
+  --page: light-dark(#f4f4f5, #0a0b0c);
+  --surface: light-dark(white, #151618);
+  --ink: light-dark(#1a1b1e, #f3f3f4);
+  --muted: color-mix(in srgb, var(--ink) 68%, var(--surface));
+  --line: color-mix(in srgb, var(--ink) 12%, var(--surface));
+  --outline: color-mix(in srgb, var(--ink) 22%, var(--surface));
+  --pale: color-mix(in srgb, var(--blue) 11%, var(--surface));
+  --room: #0e0f11;
+  --zone: light-dark(#45464c, #a3a4ab);
   --track: light-dark(color-mix(in srgb, var(--ink) 7%, var(--surface)), var(--page));
   --field: color-mix(in srgb, var(--surface) 64%, var(--page));
   --selected: light-dark(white, var(--pale));
@@ -240,15 +174,15 @@ nav .active {
   text-overflow: ellipsis;
   max-width: 190px;
 }
-#placePicker {
+.barBox {
   position: fixed;
   margin: 0;
   width: min(340px, calc(100vw - 24px));
   border: 1px solid var(--line);
   padding: 18px;
 }
-#placePicker::backdrop {
-  background: #02061059;
+.barBox::backdrop {
+  background: #00000059;
   backdrop-filter: none;
 }
 #placePicker .pair {
@@ -519,7 +453,7 @@ dialog:has(#zones) {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #168aff;
+  background: var(--zone);
 }
 #brush button:nth-child(2)::before {
   background: #efa32e;
@@ -537,14 +471,14 @@ dialog:has(#zones) {
   border-top: 1px solid var(--line);
 }
 .primary {
-  color: white;
+  color: var(--on-action);
   background: var(--action);
   border: 0;
   padding: 13px 18px;
 }
 .primary:hover {
-  background: color-mix(in srgb, var(--action) 88%, black);
-  color: white;
+  background: color-mix(in srgb, var(--action) 88%, var(--page));
+  color: var(--on-action);
 }
 #go {
   width: 100%;
@@ -564,8 +498,8 @@ main {
   height: 112px;
   object-fit: cover;
   border-radius: 9px;
-  background: var(--navy);
-  box-shadow: 0 4px 12px #16234125;
+  background: var(--room);
+  box-shadow: 0 4px 12px #00000025;
 }
 h1 {
   font-size: clamp(23px, 2.1vw, 36px);
@@ -687,7 +621,7 @@ footer,
   position: relative;
   display: block;
   background:
-    radial-gradient(ellipse at top, #127bff12, transparent 68%), var(--navy);
+    radial-gradient(ellipse at top, #ffffff0d, transparent 68%), var(--room);
   overflow: hidden;
   width: 100%;
   border: none;
@@ -699,7 +633,7 @@ footer,
 }
 .map:hover {
   color: white;
-  background-color: #060d15;
+  background-color: #17181b;
 }
 .map canvas {
   width: 100%;
@@ -862,11 +796,11 @@ dialog::backdrop {
   aspect-ratio: 1.4;
   padding: 0;
   border: 0;
-  background: light-dark(#e7ebf3, #2c333b);
+  background: light-dark(#e6e6e8, #303135);
   border-radius: 4px;
 }
 :is(#canvasGrid, #zoneMini) [data-v="1"] {
-  background: #168aff;
+  background: var(--zone);
 }
 :is(#canvasGrid, #zoneMini) [data-v="2"] {
   background: #efa32e;
@@ -878,7 +812,7 @@ dialog::backdrop {
   text-align: center;
   letter-spacing: 5px;
   font-size: 11px;
-  border-top: 2px solid #6b7a8a;
+  border-top: 2px solid var(--muted);
   padding: 8px;
 }
 .mobile,
@@ -931,13 +865,15 @@ dialog.wide #content .map {
 .logo svg {
   color: var(--action);
 }
-#themeIcon {
-  display: flex;
-  color: var(--blue);
+.logo path {
+  fill: var(--on-action);
 }
-#themePicker {
+#settingsButton {
   flex: none;
+  width: 37px;
   height: 37px;
+  min-height: 37px;
+  padding: 0;
 }
 @media (max-width: 540px) {
   #quick {
@@ -1316,15 +1252,6 @@ td .formatBadges {
   font-size: 13px;
   gap: 16px;
 }
-#themePicker {
-  min-height: 37px;
-  font-size: 13px;
-}
-@media (max-width: 540px) {
-  #themePicker span:last-child {
-    display: none;
-  }
-}
 .pickMenu {
   position: fixed;
   inset: auto;
@@ -1368,7 +1295,7 @@ td .formatBadges {
 }
 .pickMenu button.primary {
   background: var(--action);
-  color: white;
+  color: var(--on-action);
 }
 .pickMenu.pickList {
   width: max-content;
@@ -1580,7 +1507,7 @@ td .formatBadges {
 }
 #alternatives button {
   background: var(--action);
-  color: white;
+  color: var(--on-action);
   border: none;
 }
 .tradeoff {
@@ -1871,7 +1798,7 @@ html:has(dialog[open]) {
   }
   #placeButton,
   #quick,
-  #themePicker {
+  #settingsButton {
     min-height: 42px;
     height: 42px;
     width: 42px;
@@ -1882,14 +1809,11 @@ html:has(dialog[open]) {
     border: 0;
     background: transparent;
   }
-  #themePicker span:last-child {
-    display: none;
-  }
   #placeButton.set {
     color: var(--blue);
   }
   #placeButton svg,
-  #themeIcon svg,
+  #settingsButton svg,
   #quick svg {
     width: 20px;
     height: 20px;
@@ -1954,7 +1878,7 @@ html:has(dialog[open]) {
     border-radius: 12px;
   }
   #toggle {
-    color: white;
+    color: var(--on-action);
     background: var(--action);
     border: 0;
   }
@@ -2133,7 +2057,7 @@ html:has(dialog[open]) {
   .map .zoom {
     right: 12px;
     bottom: 12px;
-    background: #0b111bcc;
+    background: #101113cc;
     border: 1px solid #ffffff36;
     border-radius: 9px;
     padding: 7px;
@@ -2184,7 +2108,7 @@ html:has(dialog[open]) {
   .actions .book,
   .booking .book {
     background: var(--action);
-    color: white;
+    color: var(--on-action);
     padding: 0 15px;
     min-height: 44px;
     border-radius: 11px;
@@ -2901,7 +2825,7 @@ html:has(dialog[open]) {
   border-radius: 5px;
 }
 [aria-pressed="true"] > .groupCheck {
-  color: white;
+  color: var(--on-action);
   background: var(--action);
   border-color: transparent;
 }
@@ -3478,6 +3402,7 @@ button:disabled > .groupCheck {
   cursor: pointer;
 }
 #filters #checks #hideOpenCaptions:checked { background: var(--action); }
+#hideOpenCaptions:checked::before { background: var(--on-action); }
 #hideOpenCaptions::before {
   content: "";
   display: block;
@@ -3489,21 +3414,16 @@ button:disabled > .groupCheck {
 }
 #hideOpenCaptions:checked::before { transform: translateX(18px); }
 
-#appearance {
-  width: min(660px, 94vw);
-  border: 1px solid var(--line);
-  max-height: 92dvh;
-}
-#appearance::backdrop {
-  background: #02061066;
-  backdrop-filter: blur(2px);
-}
 #themeModes {
   display: flex;
   background: var(--track);
   padding: 4px;
   border-radius: 13px;
-  margin: 18px 0 22px;
+  margin-top: 8px;
+}
+#settingsBox h3 {
+  margin-top: 14px;
+  font-size: 13px;
 }
 #themeModes button {
   flex: 1;
@@ -3513,107 +3433,9 @@ button:disabled > .groupCheck {
   padding: 10px 3px;
 }
 #themeModes button[aria-pressed="true"] {
-  background: var(--surface);
+  background: var(--selected);
   color: var(--blue);
   box-shadow: 0 1px 5px #0002;
-}
-#palettes {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-#palettes button {
-  display: block;
-  padding: 0;
-  overflow: hidden;
-  border-radius: 12px;
-  color: var(--ink);
-  border-color: var(--outline);
-  background: var(--surface);
-}
-#palettes button:hover {
-  border-color: var(--blue);
-}
-#palettes button[aria-pressed="true"] {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 1px var(--blue);
-}
-.themeSample {
-  display: grid;
-  grid-template-columns: 27% 1fr 1fr;
-  gap: 5%;
-  height: 66px;
-  padding: 10px;
-  background: var(--page);
-  border-bottom: 1px solid var(--line);
-}
-.themeSample span {
-  border: 1px solid var(--line);
-  background: var(--surface);
-  border-radius: 5px;
-  padding: 6px 4px;
-}
-.themeSample span::before,
-.themeSample span::after {
-  content: "";
-  display: block;
-  border-radius: 2px;
-  height: 4px;
-  background: var(--blue);
-  width: 65%;
-}
-.themeSample span::after {
-  background: var(--outline);
-  margin-top: 5px;
-  width: 100%;
-  box-shadow: 0 7px var(--outline), 0 14px var(--outline);
-}
-.themeSample span:first-child::before {
-  background: var(--muted);
-}
-.themeSample span:first-child::after {
-  box-shadow: 0 7px var(--outline), 0 15px var(--action);
-}
-.themeName {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 9px 10px;
-  font-size: 13px;
-}
-.themeName svg {
-  color: var(--blue);
-}
-[aria-pressed="false"] .themeName svg {
-  visibility: hidden;
-}
-.themeActions {
-  margin-top: 22px;
-}
-.themeActions .primary {
-  min-width: 104px;
-}
-@media (max-width: 590px) {
-  #palettes {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 9px;
-  }
-  .themeSample {
-    height: 58px;
-    padding: 7px 5px;
-  }
-  .themeName {
-    font-size: 12px;
-    padding: 10px 5px;
-  }
-  .themeName svg {
-    width: 12px;
-  }
-}
-@media (max-width: 365px) {
-  #palettes {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 
@@ -3636,6 +3458,7 @@ button:disabled > .groupCheck {
 #shareSearch, .shareBox {
   --blue: var(--share);
   --action: #00756e;
+  --on-action: white;
 }
 #shareSearch:hover {
   background: color-mix(in srgb, var(--share) 12%, var(--surface));

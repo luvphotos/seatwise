@@ -106,13 +106,13 @@ export function draw(canvas, r, heat, full = false, group = r.group) {
     }
   }
   if (!art || !backgrounds.get(layout)?.naturalWidth) {
-    c.strokeStyle = preview ? "#656a71" : "#3c78b1";
+    c.strokeStyle = preview ? "#656a71" : "#85878d";
     c.beginPath();
     c.moveTo(w * 0.25, 12);
     c.quadraticCurveTo(w * 0.5, 4, w * 0.75, 12);
     c.stroke();
     c.textAlign = "center";
-    c.fillStyle = preview ? "#92979e" : "#8093a7";
+    c.fillStyle = preview ? "#92979e" : "#92949a";
     c.font = "8px system-ui";
     c.fillText("S C R E E N", w / 2, 22);
   }

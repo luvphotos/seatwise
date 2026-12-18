@@ -53,7 +53,7 @@ Updated 2026-12-18. Replace this section when it changes. Git keeps the history.
 - **Room models that don't match the live chart** (so they show a layout estimate): Empire 4, 5, 10, 12, 15, 16, 17, 18 and 23, and Lincoln Square 4 and 5. The owner wants only the IMAX room worked on for now.
 - **Changing `web/room-catalog.mjs`** needs a higher IndexedDB version in `web/auditoriums.mjs`, or returning visitors keep the old copy.
 - **Seat grouping, also used by Filters:** some rooms only link their wheelchair seats, and AMC recliners are linked in twos, so groups were wrongly told nothing was together. See `normalizeMap` and `pairedRuns` in `web/live-map.mjs`. The optional Python version (`cinema/seat_matching.py`) still has the old rule.
-- **Themes:** The Theme button opens 12 palettes with light, dark and system modes. Format badges, scores and actions have distinct colors.
+- **Theme (ready, not deployed):** Graphite is the only theme, with light, dark and system modes in the settings box behind the gear (`web/settings-box.js`). The owner asked for just this one. Colors sit at the top of `web/style.css`: neutral grays, with color kept for format badges, scores, seats, AI, saved and share. The live site still has the 12 palettes.
 - **Not tested live:** asking for open captions, and a split group that has a match (the one tried, five people in IMAX, was sold out).
 - **To roll back:** `71c8683`, Worker version `e4fb4c8f-9c1d-4203-9092-4bdff0fcdb9d`, preceded Home and the Lincoln Square update. Ask the owner first.
 - **Branches:** `claude/magical-fermi-v64onl` is ahead of `main`, and the live site runs from it. Ask the owner before merging.
