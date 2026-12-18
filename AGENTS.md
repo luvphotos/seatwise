@@ -45,6 +45,7 @@ Never print, log or commit a token or API key. The Anthropic key is the Worker s
 
 Updated 2026-12-18. Replace this section when it changes. Git keeps the history.
 
+- **Ready, not deployed:** Home is the default page. Explore uses `#explore` and shared searches still open directly. [Discovery](web/discovery.mjs) groups existing listings. Home requests maps only on demand. See README for artwork and score sources. Browser checks covered the mobile and desktop homepage, a venue search, a shared link and the IMAX map flow with a simulated matching pair.
 - **Live:** `71c8683`, Worker version `e4fb4c8f-9c1d-4203-9092-4bdff0fcdb9d`. It has the Filters / AI switch, Claude's editable filters, live notes, switching to a movie that fits, and the seat grouping fix. A movie version the person removes stays out of follow-ups until they ask for it.
 - **Verified live with the real model:** with Dune on screen, "5 seats together with recliners, preferably Infinity Vision, till the 31st at an AMC" switched to Avengers: Doomsday and gave three picks in 37 s. The follow-up "anything earlier in the day?" took 12 s. Removing the Avengers 3D fan event by hand also held through a follow-up.
 - **Ready, not deployed:** a custom seat map for the Lincoln Square IMAX (auditorium 13). Every seat has its own view and scores, worked out in `eyeView` and `seatViews` in `web/room-model.mjs` from the room's `geometry` in `web/room-catalog.mjs`. The README lists the sources. Rows I to M could be off by about one row.

@@ -35,11 +35,12 @@
     />
     <meta name="twitter:card" content="summary_large_image" />
     <script src="theme.js"></script>
-    <link rel="stylesheet" href="style.css?v=20261218-27" />
+    <link rel="stylesheet" href="style.css?v=20261218-28" />
+    <link rel="stylesheet" href="home.css?v=1" />
   </head>
   <body>
     <header>
-      <div class="logo">
+      <a href="/" class="logo" aria-label="MovieSeats home">
         <svg width="34" height="34" viewBox="0 0 34 34" fill="currentColor">
           <rect width="34" height="34" rx="10" />
           <path
@@ -47,11 +48,12 @@
             d="M9 16V9Q9 6 12 6H22Q25 6 25 9V16H22V19H12V16ZM6 17H10V21H24V17H28V24H26V27H23V24H11V27H8V24H6Z"
           /></svg
         >MovieSeats
-      </div>
-      <nav>
-        <button id="explore" class="active">
+      </a>
+      <nav aria-label="Main">
+        <a href="/" id="homeLink">Home</a>
+        <button id="explore" aria-label="Explore">
           <i data-i="search"></i>Explore</button
-        ><button id="saved">
+        ><a id="theaterLink" href="/#theaters">Theaters</a><button id="saved" aria-label="Saved">
           <i data-i="bookmark"></i>Saved <span id="savedCount">0</span>
         </button>
       </nav>
@@ -89,7 +91,8 @@
       <div id="displaySlot"></div>
       <button class="primary" id="displayDone">Done</button>
     </dialog>
-    <div class="shell">
+    <div id="home" role="main" hidden></div>
+    <div class="shell" hidden>
       <aside id="panel">
         <div class="panelTop">
           <div class="modes" role="group" aria-label="Search mode">
@@ -454,6 +457,6 @@
       </div>
       <div id="content"></div>
     </dialog>
-    <script type="module" src="main.js?v=20261218-37"></script>
+    <script type="module" src="main.js?v=20261218-38"></script>
   </body>
 </html>

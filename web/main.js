@@ -1,3 +1,4 @@
+import { createHome } from "./home.js";
 import { initAppearance } from "./appearance.js";
 import { hasOpenCaptions } from "./listings.mjs";
 import { previewQuery, searchHash, sharedSearch } from "./share.mjs";
@@ -865,7 +866,7 @@ function shareResults() {
       }
     };
 }
-async function search(refresh = false, initial = false, keepPanel = false) {
+async function search(refresh = false, initial = false, keepPanel = false, savedOnly = false) {
   clearTimeout(formatTimer);
   const seq = ++sequence;
   busy = false;
@@ -914,7 +915,7 @@ async function search(refresh = false, initial = false, keepPanel = false) {
       $("phoneFilters").close();
       scrollTo(0, 0);
     }
-    onlySaved = false;
+    onlySaved = savedOnly;
     page = 1;
     hidden.clear();
     compare.clear();
@@ -1772,10 +1773,14 @@ $("views").onclick = (e) => {
   if (b) switchView(b.dataset.action);
 };
 $("saved").onclick = () => {
+  if (onHome()) return enterSearch(true);
+  if (!sharedTab) history.replaceState(null, "", "#saved");
   onlySaved = true;
   switchView("Grid");
 };
 $("explore").onclick = () => {
+  if (onHome()) return enterSearch(false);
+  if (!sharedTab) history.replaceState(null, "", "#explore");
   onlySaved = false;
   switchView("Grid");
 };
@@ -2052,20 +2057,20 @@ function inspect(r) {
     const related = new Set([
       map,
       ...maps.values(),
-      ...backup.maps.values(),
+      ...(backup.maps?.values() ?? []),
       ...(backup.original?.maps.values() ?? []),
     ]);
     for (const item of related)
       if (item.roomKey === map.roomKey) scoreSeats(item, ideal);
     saveRoom();
     render();
-    const updated = r.agent ? r : byId(r.id);
+    const updated = onHome() ? rank(r, map, preferences()) : r.agent ? r : byId(r.id);
     r = updated || { ...r, groups: [] };
     $("group").innerHTML = groupOptions(r);
     $("peek").textContent = hint;
     update();
     syncPickers();
-    if (!backup.visible && !busy) prepareAlternatives();
+    if (!onHome() && !backup.visible && !busy) prepareAlternatives();
   };
   const zoomLabel = () => {
     const wide = $("modal").classList.contains("wide");
@@ -2402,6 +2407,7 @@ function openAi() {
 $("filterMode").onclick = leaveChat;
 $("aiMode").onclick = openAi;
 $("quick").onclick = () => {
+  if (onHome()) enterSearch(false);
   if (hosted) return openAi();
   modal(
     "Quick search",
@@ -2628,21 +2634,111 @@ if (sharedTab) {
   notice.textContent =
     shareError || "Shared search · Your saved filters are unchanged.";
   const home = document.createElement("a");
-  home.href = location.pathname;
+  home.href = location.pathname + "#explore";
   home.textContent = "My search";
   notice.append(home);
   $("movieInfo").before(notice);
 }
-if (shareError)
-  $("progress").textContent =
-    "Choose My search or set new filters to continue.";
-else search(false, true);
-// Come back to the mode used last. On phones the panel opens on request.
-if (
-  hosted &&
-  !sharedTab &&
-  !phone.matches &&
-  !document.body.classList.contains("collapsed") &&
-  stored("searchMode", "filters") === "ai"
-)
-  openAi();
+const shell = document.querySelector(".shell");
+const onHome = () => !$("home").hidden;
+let homepage;
+function enterSearch(saved, selection) {
+  homepage?.stop();
+  cancelListing?.();
+  document.body.classList.remove("browsing");
+  $("home").hidden = true;
+  shell.hidden = false;
+  $("homeLink").removeAttribute("aria-current");
+  $("theaterLink").onclick = null;
+  $("explore").classList.toggle("active", !saved);
+  $("saved").classList.toggle("active", saved);
+  history.pushState(null, "", location.pathname + (saved ? "#saved" : "#explore"));
+  scrollTo(0, 0);
+  if (!selection) return search(false, true, false, saved);
+
+  // Use the exact listing set already loaded for this date and area.
+  const { data, start, end, movie, theater } = selection;
+  $("start").value = start;
+  $("end").value = end;
+  syncSchedule();
+  catalog = data.shows;
+  place = data.place;
+  listingKey = key();
+  listingTime = Date.now();
+  populateMovies();
+  $("movie").value = movie;
+  picks = [];
+  choices();
+  for (const input of all("#theaters input"))
+    input.checked = input.value === theater;
+  showSection("basic");
+  syncPickers();
+  search(false, true);
+}
+
+function homeLocation(refresh) {
+  modal("Search area", `<form id="homePlace">
+    <label>US ZIP code<input id="homeZip" inputmode="numeric" required pattern="[0-9]{5}" maxlength="5" value="${esc($("zip").value)}"></label>
+    <label>Within<select id="homeRadius">${$("radius").innerHTML}</select></label>
+    <button class="primary">Use ZIP code</button>
+    <button type="button" id="homeAreas">Choose New York areas</button></form>`);
+  $("homeRadius").value = $("radius").value;
+  syncPickers();
+  const update = (names) => {
+    $("modal").close();
+    locationMode(names);
+    rememberFilters();
+    refresh();
+  };
+  $("homePlace").onsubmit = (event) => {
+    event.preventDefault();
+    $("zip").value = $("homeZip").value;
+    $("radius").value = $("homeRadius").value;
+    update([]);
+  };
+  $("homeAreas").onclick = () => pickAreas(lastAreas, modal, icon, update);
+}
+
+async function checkShowing(show, signal) {
+  let map;
+  if (hosted) {
+    await loadMaps([show.id], false, signal, (value) => (map = value));
+  } else {
+    const res = await api("maps", { ids: [show.id], refresh: false }, signal);
+    map = JSON.parse((await res.text()).trim());
+  }
+  if (!map?.layout) throw Error("Map unavailable");
+  await auditoriums.ready;
+  prepare(map);
+  auditoriums.apply(show, map);
+  const settings = preferences();
+  if (settings.heated && !/heated/i.test(show.amenities)) return;
+  return rank(show, map, settings);
+}
+
+if (!sharedTab && !["#explore", "#saved"].includes(location.hash)) {
+  document.body.classList.add("browsing");
+  $("home").hidden = false;
+  $("homeLink").setAttribute("aria-current", "page");
+  homepage = createHome({
+    icon, esc, title, today, modal, inspect, checkShowing, groupLabel,
+    homeLocation, captionAllowed, choose: (selection) => enterSearch(false, selection),
+    locationName: () => areas.length ? areaLabel(areas) : $("zip").value,
+    party: () => +$("party").value,
+    load: async (start, end) => {
+      const query = listingQuery({areas, zip: $("zip").value, radius: $("radius").value, start, end});
+      const data = hosted || areas.length ? await loadDays(query) : await (await api("shows?" + query)).json();
+      return data;
+    },
+  });
+} else {
+  shell.hidden = false;
+  if (shareError) $("progress").textContent = "Choose My search or set new filters to continue.";
+  else search(false, true, false, location.hash === "#saved");
+  if (hosted && !sharedTab && location.hash !== "#saved" && !phone.matches &&
+      !document.body.classList.contains("collapsed") &&
+      stored("searchMode", "filters") === "ai") openAi();
+}
+window.addEventListener("popstate", () => {
+  if (!sharedTab && !location.hash.startsWith("#search=")) location.reload();
+});

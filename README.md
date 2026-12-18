@@ -4,6 +4,14 @@ Finding a showtime is easy. Finding three seats together near the middle without
 
 MovieSeats puts those charts side by side. Pick a movie, draw where you'd like to sit, and compare the groups that are still available. Open any map to see the other options for that showing. When you're ready, **Tickets** takes you to Fandango to choose and buy your seats.
 
+## Home
+
+Home lists nearby movies for today, tomorrow, the weekend or the next seven days. Choose a poster to find seats or open a theater to search one location. **Explore** opens the full search. The MovieSeats logo takes you back home.
+
+The IMAX 70mm schedule includes only showings labeled IMAX 70mm. Opening Home requests listings, with no seat maps. **Check next** checks up to five maps in order and stops on a match. A missing map means availability is unknown.
+
+[Home](web/home.js) links to official trailers and loads landscape artwork from [Disney](https://movies.disney.com/avengers-doomsday), [Warner Bros.](https://www.dunemovie.com/) and [Lionsgate](https://hungergames.movie/). The review percentages are a dated editorial snapshot. Each links to its source on Rotten Tomatoes. Update the date alongside the scores. Movies without a verified score still appear.
+
 ## Run MovieSeats
 
 [MovieSeats.app](https://movieseats.app/) runs on Cloudflare Workers. [worker/index.ts](worker/index.ts) serves the site and routes `/api/assistant` to [worker/assistant.ts](worker/assistant.ts). That file sets the model for Quick search, currently **Claude Sonnet 5.5** (`claude-sonnet-5-5`), and calls Anthropic directly.

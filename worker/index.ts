@@ -205,7 +205,7 @@ export default {
     out.headers.set("Referrer-Policy", "same-origin");
     out.headers.set(
       "Content-Security-Policy",
-      "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://images.fandango.com",
+      "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://images.fandango.com https://lumiere-a.akamaihd.net https://www.dunemovie.com https://hungergames.movie",
     );
     return out;
   },
