@@ -419,6 +419,8 @@ export function createTools({
   // `brief` is the search behind the results on screen. `finds` are this
   // message's lookups, and `used` the showtimes Claude went on to check.
   let brief, finds, used, tell;
+  // Versions of a movie the person took off the list by hand.
+  let dropped;
   // Each chat message searches afresh. IDs and loaded maps carry over.
   function begin(onBrief) {
     pool = new Map();
@@ -434,6 +436,7 @@ export function createTools({
     counts = new Map();
     checked = new Map();
     base = brief = null;
+    dropped = new Set();
     begin();
   }
   reset();
@@ -545,7 +548,11 @@ export function createTools({
     base = draft;
     if (!catalog.length)
       return "No reserved-seat listings in " + where + " for " + dates + ".";
-    const movies = text("movie") ? titlesLike(text("movie"), catalog) : [];
+    const like = text("movie") ? titlesLike(text("movie"), catalog) : [];
+    // Leave those out unless that is the only one asked for.
+    const wanted = like.filter((m) => !dropped.has(m));
+    const movies = wanted.length ? wanted : like;
+    for (const m of movies) dropped.delete(m);
     if (text("movie") && !movies.length)
       throw Error(
         "“" + text("movie") + "” isn’t listed. Playing in " + where + ", " + dates + ": " +
@@ -870,6 +877,10 @@ export function createTools({
       brand,
     );
     pool = new Map(found.map((s) => [s.id, s]));
+    if (want.movies.length)
+      for (const m of brief?.movies ?? [])
+        if (!want.movies.includes(m)) dropped.add(m);
+    for (const m of want.movies) dropped.delete(m);
     brief = seatFacts({ ...want, start: draft.start, end: draft.end }, draft);
     return engine;
   }

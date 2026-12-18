@@ -582,3 +582,24 @@ test("the first page of a long list covers every day", async () => {
   }
   assert.equal(ids.size, 300);
 });
+
+test("a version the person removed stays out until they ask for it", async () => {
+  const [plain, fan] = ["Avengers: Doomsday (2026)", "Avengers: Doomsday RealD 3D Fan Event (2026)"];
+  const { tools } = setup([show(1, { movieTitle: plain }), show(2, { movieTitle: fan }), show(3, { movieTitle: "Dune (2026)" })]);
+  const search = (movie) => tools.tools.find_showtimes({ movie });
+  await search("Avengers: Doomsday");
+  await tools.tools.check_seats({ showtimes: ["s1", "s2"], party: 2, zone: "center" });
+  const both = tools.brief();
+  assert.deepEqual([...both.movies].sort(), [plain, fan].sort());
+  await tools.refine({ ...both, movies: [plain] });
+  assert.doesNotMatch(await search("Avengers: Doomsday"), /Fan Event.* · Manhattan|Showtimes 1–2/);
+  // Asking for it by name, or Undo, brings it back.
+  assert.match(await search("Avengers: Doomsday RealD 3D Fan Event"), /^Avengers: Doomsday RealD 3D Fan Event/);
+  assert.match(await search("Avengers: Doomsday"), /Showtimes 1–2 of 2/);
+  await tools.refine({ ...both, movies: [plain] });
+  await tools.refine(both);
+  assert.match(await search("Avengers: Doomsday"), /Showtimes 1–2 of 2/);
+  // Swapping to another movie doesn't block the first one later.
+  await tools.refine({ ...both, movies: ["Dune (2026)"] });
+  assert.match(await search("Avengers: Doomsday"), /Showtimes 1–2 of 2/);
+});
