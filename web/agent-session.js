@@ -231,6 +231,18 @@ export function createAgent({
       ]),
     );
   }
+  // Claude can pick a card from the manual search that this chat hasn't
+  // checked itself. Bring its map along so the card still appears.
+  function adopt(id) {
+    if (!session || session.maps.get(id)?.layout) return;
+    const row = source().rows.find((r) => r.id === id);
+    if (!row?.map?.layout) return;
+    const show = session.shows.get(id) ?? row;
+    session.shows.set(id, show);
+    session.maps.set(id, row.map);
+    if (!session.candidates.some((s) => s.id === id))
+      session.candidates.push(show);
+  }
   // Put Claude's picks first on the board, with the seats it chose. They stay
   // there while more showtimes load.
   function feature(picks) {
@@ -260,6 +272,9 @@ export function createAgent({
       else session.results[at] = next;
     }
     session.results.sort(session.compare);
+    // The chat header names the movie of the top pick.
+    const { movieTitle } = session.shows.get(picks[0].id);
+    session.p = { ...session.p, movie: movieTitle };
   }
   const tools = createTools({
     read,
@@ -288,6 +303,7 @@ export function createAgent({
     const chosen = new Map();
     for (const pick of turn.picks) {
       const option = tools.option(pick);
+      if (option) adopt(option.id);
       if (
         option &&
         !chosen.has(option.id) &&

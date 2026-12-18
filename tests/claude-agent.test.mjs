@@ -164,7 +164,7 @@ test("check_seats returns verified options, a row map and pickable IDs", async (
   assert.match(out, /60 seats, 2% unavailable \(59 open\)/);
   assert.match(out, /s1\.1: .* · Side by side · row . of 6 · /);
   const map = out.split("Rows, screen first")[1];
-  assert.match(map, /C {2}ooooo xwooo · open C0–C4, C7–C9 · middle C[45] view \d+/);
+  assert.match(map, /C {2}ooooo xwooo · open C0–C4 left to center-left, C7–C9 .*right · middle C[45] view \d+/);
   const option = tools.option("s1.1");
   assert.equal(option.id, show(1).id);
   assert.equal(option.group.group.length, 2);
@@ -194,7 +194,7 @@ test("seat summaries and row maps describe the room", () => {
   const map = room();
   const lines = rowMap(map).split("\n");
   assert.equal(lines.length, 6);
-  assert.match(lines[2], /^C  ooooo xwooo · open C0–C4, C7–C9 · middle C[45] view \d+$/);
+  assert.match(lines[2], /^C  ooooo xwooo · open C0–C4 left to center-left, C7–C9 .*right · middle C[45] view \d+$/);
   const group = { group: [map.byId.get("D2"), map.byId.get("D3")], seat: 80, score: 75 };
   assert.match(describeOption(map, group), /D2 \+ D3 · Side by side · row D of 6 · left middle · view 80/);
 });
@@ -480,4 +480,20 @@ test("filters reach Claude as short hints without empty settings", () => {
   assert.equal(busy.maxUnavailablePercent, 60);
   assert.equal(busy.openCaptions, "shown");
   assert.equal(busy.cells, undefined);
+});
+
+test("sides come from the room, even when seat numbers run right to left", () => {
+  const seats = Array.from({ length: 10 }, (_, i) => ({
+    id: "F" + (10 - i),
+    row: 0,
+    column: i,
+    x: i * 12,
+    y: 0,
+    width: 10,
+    height: 10,
+    status: i === 0 || i === 1 || i === 9 ? "A" : "S",
+    type: "regular",
+  }));
+  const line = rowMap(prepare(normalizeMap("map", { seats }, 1)));
+  assert.match(line, /open F10–F9 left, F1 right/);
 });

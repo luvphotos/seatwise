@@ -147,6 +147,15 @@ export function features(show) {
   return [...attributes(show)].join(" · ") || show.format || "Standard";
 }
 
+// Which side of the room, facing the screen. Seat numbers run either way, so
+// Claude can't work this out from the IDs.
+function side(seat) {
+  const x = seat.offset;
+  if (x < 0.25) return "left";
+  if (x < 0.42) return "center-left";
+  if (x <= 0.58) return "center";
+  return x <= 0.75 ? "center-right" : "right";
+}
 function position(seats) {
   const avg = (k) => seats.reduce((n, s) => n + s[k], 0) / seats.length;
   const depth = avg("depth"),
@@ -180,7 +189,8 @@ export function describeOption(map, group) {
 
 // One line per row, screen first: a picture, the open seats by ID, and the
 // seat nearest the middle. o open, x taken, w open accessible seat; a space
-// marks a gap wide enough to be an aisle. Open ranges are truly adjacent.
+// marks a gap wide enough to be an aisle. Open ranges are truly adjacent and
+// listed left to right with the side they are on.
 export function rowMap(map) {
   const rows = [];
   for (const s of map.layout.seats) (rows[s.index] ??= []).push(s);
@@ -211,7 +221,15 @@ export function rowMap(map) {
         label.padEnd(3) + line,
         "open " +
           (open
-            .map((g) => g[0].id + (g.length > 1 ? "–" + g.at(-1).id : ""))
+            .map((g) => {
+              const [a, b] = [side(g[0]), side(g.at(-1))];
+              return (
+                g[0].id +
+                (g.length > 1 ? "–" + g.at(-1).id : "") +
+                " " +
+                (a === b ? a : a + " to " + b)
+              );
+            })
             .join(", ") || "none"),
         "middle " + middle.id + " view " + Math.round(middle.quality),
       ].join(" · ");
@@ -616,7 +634,7 @@ export function createTools({
           lines.push("  " + register(show, g) + ": " + describeOption(map, g));
         if (input.show_map !== false && i < maxMaps)
           lines.push(
-            "  Rows, screen first (o open, x taken, w accessible, space = aisle):",
+            "  Rows, screen first, left to right facing the screen (o open, x taken, w accessible, space = aisle):",
             ...rowMap(map)
               .split("\n")
               .map((l) => "    " + l),
