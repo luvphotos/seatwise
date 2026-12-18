@@ -45,11 +45,11 @@ Never print, log or commit a token or API key. The Anthropic key is the Worker s
 
 Updated 2026-12-18. Replace this section when it changes. Git keeps the history.
 
-- **Pending deployment:** The Theme button opens 12 palettes with light, dark and system modes. Format badges, scores and action colors are consistent across the site. All 114 tests pass. Desktop and mobile previews were checked locally.
-- **Live:** `c631843` from `claude/magical-fermi-v64onl`, Worker version `47ad627f-73eb-478c-8cda-9b2d609fadda`. Includes streaming Quick search, the resizable chat and personalized share cards. New links include a public preview query alongside the filter fragment. Run `npm ci` for the Inter artwork build dependencies.
-- **Verified:** All 114 tests passed. On the live site Share produced movie-specific metadata and a 1200 × 630 PNG. Quick search had one network error, then successfully returned two adjacent seats at Regal Times Square on retry. The result card opened its seat map. Messages itself was not tested.
+- **Themes:** The Theme button opens 12 palettes with light, dark and system modes. Format badges, scores and actions have distinct colors.
+- **Live:** `e0c56a9` from `claude/magical-fermi-v64onl`, Worker version `6ca9bf43-de1a-4faf-b497-ab65d8f98165`.
+- **Verified:** All 114 tests passed. The live site showed 12 palettes, retained Lagoon in light mode after reload, displayed format badges and answered a Quick search question about center seats.
 - **Not tested live:** asking for open captions, and a split group that has a match (the one tried, five people in IMAX, was sold out).
-- **To roll back:** `80987a1d-602a-4daa-bc7c-af5efcc7e447` (`658a281`) is the version before the new interface and share cards. Ask the owner first.
+- **To roll back:** `47ad627f-73eb-478c-8cda-9b2d609fadda` (`c631843`) is the version before the theme update. Ask the owner first.
 - **Active branch:** `claude/magical-fermi-v64onl`. Not merged into `main` yet, so `main` is behind the live site.
 - **Keep every tool field required** in `worker/assistant.ts`. When the dates were optional, Claude kept leaving them out and repeated the same search.
 - **Quick search replies verified with the real model:** two Dolby Cinema seats near Dix Hills, center, after 12 PM, Saturday or Sunday, gave two Dune picks in 12 s, and the reply streamed in. Anthropic accepts `eager_input_streaming` with `strict`.
