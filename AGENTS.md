@@ -45,6 +45,11 @@ Never print, log or commit a token or API key. The Anthropic key is the Worker s
 
 Updated 2026-12-18. Replace this section when it changes; Git keeps the history.
 
-- **Live:** `7d2b07f` (`main`), with shared searches and open-caption hiding. Worker version `bc893c0d-7943-4be6-a187-da12fd6d0038`.
-- **Active branch:** `claude/magical-fermi-v64onl`. It has everything in `main` plus the new Quick search, where Claude uses tools to pick results. Not live yet.
-- **Next:** deploy the active branch when the owner says so, test it, then ask about merging it into `main`.
+- **Live:** `717a7f7` from `claude/magical-fermi-v64onl`, Worker version `2b913a68-d30a-4610-8ce2-b45f16adf109`. It has everything in `main` plus the new Quick search, where Claude uses tools to pick results.
+- **Tested live:** "2 seats together in the center tonight" went through both status steps, showed three picks, and the first card opened its seat map on the picked seats.
+- **To roll back:** the previous Worker version is `bc893c0d-7943-4be6-a187-da12fd6d0038` (`7d2b07f`). Ask the owner first.
+- **Active branch:** `claude/magical-fermi-v64onl`. Not merged into `main` yet, so `main` is behind the live site.
+- **Known problems:**
+  - Quick search can pick open-caption showings while **Hide open captions** is on. `check_seats` in `web/claude-agent.mjs` scans the showtimes Claude chose directly, which skips the caption filter in `investigator`, and `find_showtimes` doesn't filter them either.
+  - With a long movie title, **Clear chat** is pushed outside the Quick search panel once **Undo** appears (seen at a 1024 px wide window).
+- **Next:** fix the known problems, then ask about merging into `main`.
