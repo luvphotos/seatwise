@@ -268,7 +268,18 @@ export function createHome({
     </article>`,
         )
         .join("") || "<p>No matching movies.</p>";
+    if (located() && !query) {
+      const days = { Today: " today", Tomorrow: " tomorrow", Weekend: " this weekend" }[range];
+      rail.insertAdjacentHTML(
+        "beforeend",
+        `<div id="fewMovies" hidden><b>${plural(list.length, "movie")} near you${days ?? " in the next 7 days"}</b>
+        <div>${days ? '<button data-more="days">Show the next 7 days</button>' : ""}<button data-more="area">Change location</button></div></div>`,
+      );
+    }
     rail.onclick = (e) => {
+      const more = e.target.closest("[data-more]")?.dataset.more;
+      if (more === "days") return refresh("7 days");
+      if (more === "area") return askLocation(() => refresh());
       const b = e.target.closest("[data-film]");
       if (b) find(list[+b.dataset.film].title);
     };
@@ -276,7 +287,22 @@ export function createHome({
     $("railNav").hidden = allMovies || !!query;
     $("allMovies").hidden = !!query;
     rail.scrollLeft = 0;
+    fit();
   }
+  // When every movie fits in the row there's nothing to search, scroll or
+  // expand, so those controls make way for a suggestion in the empty space.
+  function fit() {
+    const rail = $("posterRail");
+    if (!rail) return;
+    const spare =
+      getComputedStyle(rail).getPropertyValue("--n") - current.movies.length;
+    $("homeTools").hidden = spare >= 0 && !$("homeQuery").value;
+    const few = $("fewMovies");
+    if (!few) return;
+    few.hidden = spare < 1;
+    few.style.gridColumn = "span " + Math.max(1, spare);
+  }
+  new ResizeObserver(fit).observe(root);
   function theaters() {
     const list = current.theaters.slice(0, allVenues ? undefined : 3);
     $("venues").innerHTML = list
@@ -472,7 +498,6 @@ export function createHome({
       loadedAt = Date.now();
       show();
       $("spotlight").inert = false;
-      $("homeTools").hidden = false;
       if (anchor) $(anchor)?.scrollIntoView();
     } catch (error) {
       if (run !== generation || quiet) return;

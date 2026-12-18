@@ -410,6 +410,7 @@ body.browsing #quick {
   white-space: nowrap;
 }
 #homeQuery {
+  margin: 0;
   max-width: 210px;
   min-width: 0;
 }
@@ -423,7 +424,9 @@ body.browsing #quick {
   gap: 24px var(--gap);
   grid-auto-flow: column;
   grid-auto-columns: calc((100% - (var(--n) - 1) * var(--gap)) / var(--n));
-  overflow-x: auto;
+  /* Sideways only. Left on auto, a stray pixel of height makes the row catch
+     the mouse wheel instead of letting the page scroll. */
+  overflow: auto hidden;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
 }
@@ -497,6 +500,28 @@ body.browsing #quick {
   color: var(--muted);
   font-size: 13px;
   line-height: 1.6;
+}
+#fewMovies {
+  align-self: start;
+  padding: 22px;
+  border: 1px dashed var(--line);
+  border-radius: 13px;
+}
+#fewMovies b {
+  display: block;
+  margin-bottom: 14px;
+  font-size: 17px;
+}
+#fewMovies div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#posterRail #fewMovies button {
+  width: auto;
+  padding: 9px 14px;
+  border: 1px solid var(--outline);
+  border-radius: 99px;
 }
 #watchShelf {
   margin-top: 18px;
@@ -739,10 +764,8 @@ body.browsing #quick {
     font-size: 16px;
   }
   #posterRail {
-    grid-auto-columns: 41%;
-  }
-  #posterRail.expanded {
     --n: 2;
+    grid-auto-columns: 41%;
   }
   #posterRail strong {
     font-size: 19px;
