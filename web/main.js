@@ -2798,6 +2798,8 @@ if (!sharedTab && !["#explore", "#saved"].includes(location.hash)) {
       if (located) notePlace(data.place);
       return data;
     },
+    loadAround: (zip, start, end) =>
+      loadDays(listingQuery({ areas: [], zip, radius: "15", start, end })),
   });
 } else {
   shell.hidden = false;

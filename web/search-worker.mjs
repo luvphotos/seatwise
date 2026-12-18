@@ -1,5 +1,6 @@
 import { dates, listings } from "./listings.mjs";
 import { areaSearch } from "./area-search.mjs";
+import { areaQueries } from "./areas.mjs";
 import { formatDistances } from "./discovery.mjs";
 async function get(path) {
   const res = await fetch("/api/" + path);
@@ -11,6 +12,7 @@ async function get(path) {
     );
   return res.json();
 }
+const center = (p) => p && [p.latitude, p.longitude];
 self.onmessage = async ({ data: key }) => {
   try {
     const { zip, radius, start, end, areas, local, wide } = Object.fromEntries(
@@ -22,15 +24,13 @@ self.onmessage = async ({ data: key }) => {
         if (!res.ok) throw Error("Couldn’t load New York areas. Please retry.");
         return res.json();
       });
-      self.postMessage(
-        await areaSearch(
-          areas.split(","),
-          days,
-          local === "1",
-          boundaries,
-          get,
-        ),
-      );
+      const names = areas.split(",");
+      // Areas have no ZIP code, so distances start from the region's hub.
+      const hub = wide
+        ? get("place?zip=" + areaQueries(names)[0].zip).catch(() => null)
+        : null;
+      const result = await areaSearch(names, days, local === "1", boundaries, get);
+      self.postMessage({ ...result, at: center((await hub)?.places?.[0]) });
       return;
     }
     const queue = days.entries(),
@@ -61,6 +61,7 @@ self.onmessage = async ({ data: key }) => {
     self.postMessage({
       place: p["place name"] + ", " + p["state abbreviation"] + " " + zip,
       shows: results.flat(),
+      at: center(p),
       ...(wide ? { formatMiles: formatDistances(wider.flat()) } : {}),
     });
   } catch (e) {

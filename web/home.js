@@ -1,3 +1,4 @@
+import { nearestImax70 } from "./imax70.mjs";
 import { discover, featured, topFormats } from "./discovery.mjs";
 import { stored, save } from "./settings.mjs";
 
@@ -97,6 +98,7 @@ export function createHome({
   locationName,
   party,
   load,
+  loadAround,
   captionAllowed,
 }) {
   const root = $("home");
@@ -332,8 +334,41 @@ export function createHome({
         );
     };
   }
-  function schedule() {
-    const shows = current.imax;
+  // With none in the area, show the closest theater that has IMAX 70mm, for the
+  // chosen days or the next week if those have no showtimes left.
+  async function nearestFilm() {
+    const signal = controller.signal;
+    const theater = nearestImax70(data.at);
+    const { name, place, zip, site, latitude, longitude } = theater;
+    $("filmNote").innerHTML =
+      `None in your area for these days. The nearest is <b>${esc(name)}</b> in ${esc(place)}, about ${plural(Math.max(1, Math.round(theater.miles)), "mile")} away.`;
+    if (site) {
+      $("filmWeek").hidden = true;
+      $("filmTimes").innerHTML =
+        `<p>Its showtimes are on <a href="${site}" target="_blank" rel="noopener">the theater's website</a>.</p>`;
+      return;
+    }
+    $("filmTimes").innerHTML = "<p>Finding showtimes…</p>";
+    try {
+      for (const days of new Set([range, "7 days"])) {
+        const { shows } = await loadAround(zip, ...ranges[days]);
+        if (signal.aborted) return;
+        const here = discover(shows.filter(captionAllowed)).imax.filter(
+          (s) =>
+            Math.abs(s.lat - latitude) < 0.01 && Math.abs(s.lon - longitude) < 0.01,
+        );
+        if (here.length) return schedule(here);
+        $("filmWeek").hidden = true;
+      }
+      $("filmTimes").innerHTML =
+        "<p>No open IMAX 70mm showtimes there in the next 7 days.</p>";
+    } catch {
+      if (!signal.aborted)
+        $("filmTimes").innerHTML =
+          "<p>Couldn't load its showtimes. Refresh the page to try again.</p>";
+    }
+  }
+  function schedule(shows = current.imax) {
     let limit = 5,
       cursor = 0;
     $("filmTimes").innerHTML =
@@ -419,14 +454,14 @@ export function createHome({
       b.onclick = () => run([b]);
     });
     function labelNext() {
-      const remaining = current.imax.length - cursor;
+      const remaining = shows.length - cursor;
       next.textContent = remaining
         ? "Check next " + Math.min(5, remaining)
         : "Check again";
     }
     labelNext();
     next.onclick = () => {
-      if (cursor >= current.imax.length) cursor = 0;
+      if (cursor >= shows.length) cursor = 0;
       reveal(cursor + 5);
       run(buttons.slice(cursor, cursor + 5), true);
     };
@@ -447,7 +482,7 @@ export function createHome({
       ${
         near
           ? `<section id="filmChart"><div class="homeHeading"><h2>IMAX <em>70mm</em></h2><button class="link" id="filmWeek">Next 7 days</button></div>
-        <p>In showtime order · Check for ${plural(party(), "seat")} using your seating preferences.</p>
+        <p id="filmNote">In showtime order · Check for ${plural(party(), "seat")} using your seating preferences.</p>
         <div class="filmChecks"><button id="nextFilm"></button><span id="filmStatus" role="status"></span></div><div id="filmTimes"></div><button class="link" id="moreFilm">More showtimes</button></section>
       <section id="nearbyVenues"><div class="homeHeading"><h2>Top theaters near you</h2><button class="link" id="allVenues">View all</button></div>
         <p>Near ${esc(data.place || locationName())}</p><div id="venues"></div></section>`
@@ -475,6 +510,7 @@ export function createHome({
     theaters();
     $("filmWeek").hidden = range === "7 days";
     $("filmWeek").onclick = () => refresh("7 days", "filmChart");
+    if (!current.imax.length && data.at) nearestFilm();
     $("allVenues").onclick = () => {
       allVenues = !allVenues;
       theaters();
