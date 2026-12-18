@@ -43,15 +43,10 @@ Never print, log or commit a token or API key. The Anthropic key is the Worker s
 
 ## Current state
 
-- Share preview work is isolated from Claude’s ongoing UI edits. New hosted links include a public preview query alongside the original filter fragment. The build generates the artwork in `.preview/` using Inter. Run `npm ci` after pulling the new build dependencies. Tested locally, pending deployment approval.
+Updated 2026-12-18. Replace this section when it changes. Git keeps the history.
 
-Updated 2026-12-18. Replace this section when it changes; Git keeps the history.
-
-- **Live:** `658a281` from `claude/magical-fermi-v64onl`, Worker version `80987a1d-602a-4daa-bc7c-af5efcc7e447`. It has everything in `main` plus the rebuilt Quick search: the person's words decide, the manual filters are hints, it can search every movie at once, and Claude can choose its own seats (the app verifies them).
-- **Tested live with the real model:**
-  - "2 seats together in the center tonight": one pick in 7.4 s.
-  - "2 tickets near Dix Hills, center, Dolby Cinema, after 12 PM, Saturday or Sunday": two Sunday picks at AMC Huntington Square 12 in 21.6 s. The version before this rebuild failed this request.
-  - Three options tonight, any movie: three cards in 23.3 s, and the first opened its map on the picked seats.
+- **Live:** `c631843` from `claude/magical-fermi-v64onl`, Worker version `47ad627f-73eb-478c-8cda-9b2d609fadda`. Includes streaming Quick search, the resizable chat and personalized share cards. New links include a public preview query alongside the filter fragment. Run `npm ci` for the Inter artwork build dependencies.
+- **Verified:** All 114 tests passed. On the live site Share produced movie-specific metadata and a 1200 × 630 PNG. Quick search had one network error, then successfully returned two adjacent seats at Regal Times Square on retry. The result card opened its seat map. Messages itself was not tested.
 - **Not tested live:** asking for open captions, and a split group that has a match (the one tried, five people in IMAX, was sold out).
 - **To roll back:** `2b913a68-d30a-4610-8ce2-b45f16adf109` (`717a7f7`) is the version before the rebuild. Ask the owner first.
 - **Active branch:** `claude/magical-fermi-v64onl`. Not merged into `main` yet, so `main` is behind the live site.
