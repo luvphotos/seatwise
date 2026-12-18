@@ -71,7 +71,7 @@ function scores(movie, full = false) {
     meta > 60 ? "good" : meta >= 40 ? "mixed" : "low",
   )}</div>`;
 }
-// A movie's standout formats first. Plain digital screens aren't worth naming.
+// Only premium formats, the biggest draws first. A movie without one shows none.
 const formatRank = (f) =>
   f === "IMAX 70mm" || f === "Infinity Vision"
     ? 0
@@ -79,12 +79,10 @@ const formatRank = (f) =>
       ? 1
       : /^(XL at AMC|PRIME|RPX|ScreenX|4DX|Cinemark XD|BTX)/.test(f)
         ? 2
-        : isPremiumFormat(f)
-          ? 3
-          : 4;
+        : 3;
 const bestFormats = (movie, limit) =>
   movie.formats
-    .filter((f) => f !== "Standard" && (limit > 1 || f !== "Laser projection"))
+    .filter(isPremiumFormat)
     .filter((f, _, all) => f !== "IMAX" || !all.some((o) => /^IMAX /.test(o)))
     .sort((a, b) => formatRank(a) - formatRank(b))
     .slice(0, limit)
@@ -197,7 +195,7 @@ export function createHome({
     $("heroText").innerHTML = `
       <h1 class="${label.length > 30 ? "longTitle" : ""}">${esc(first)}${rest.length ? `<i>:</i> <span>${esc(rest.join(": "))}</span>` : ""}</h1>
       ${scores(m, true) || "<i></i>"}
-      <div class="featureFacts"><span>${meta(m)}</span><span class="formats">${bestFormats(m, 3)}</span></div>
+      <div class="featureFacts"><span>${meta(m)}</span>${bestFormats(m, 3) && `<span class="formats">${bestFormats(m, 3)}</span>`}</div>
       <div class="featureButtons">
         <button id="featureFind">Find seats</button>
         ${video ? `<a href="https://www.youtube.com/watch?v=${video}" rel="noopener" target="_blank">Trailer</a>` : ""}

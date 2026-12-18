@@ -6,7 +6,7 @@ MovieSeats puts those charts side by side. Pick a movie, draw where you'd like t
 
 ## Home
 
-Home lists nearby movies for today, tomorrow, the weekend or the next seven days. Choose a poster to find seats or open a theater to search one location. **Explore** opens the full search. The MovieSeats logo takes you back home. The large picture at the top names a movie's best formats and scores. Use the arrows or swipe to change movies.
+Home lists nearby movies for today, tomorrow, the weekend or the next seven days. Choose a poster to find seats or open a theater to search one location. **Explore** opens the full search. The MovieSeats logo takes you back home. The large picture at the top names a movie's premium formats, if it has any, and its scores. Use the arrows or swipe to change movies.
 
 The location button in the top bar takes your current location, a ZIP code and radius, or New York areas. It sets the same location that the filters and AI search use. Until you choose one, Home shows only movies, formats and scores, and **Find seats** asks for it first. **Use my location** sends coordinates rounded to about a block, which OpenStreetMap turns into a ZIP code.
 
