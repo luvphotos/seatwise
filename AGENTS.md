@@ -45,11 +45,14 @@ Never print, log or commit a token or API key. The Anthropic key is the Worker s
 
 Updated 2026-12-18. Replace this section when it changes; Git keeps the history.
 
-- **Live:** `717a7f7` from `claude/magical-fermi-v64onl`, Worker version `2b913a68-d30a-4610-8ce2-b45f16adf109`. It has everything in `main` plus the new Quick search, where Claude uses tools to pick results.
-- **Tested live:** "2 seats together in the center tonight" went through both status steps, showed three picks, and the first card opened its seat map on the picked seats.
-- **To roll back:** the previous Worker version is `bc893c0d-7943-4be6-a187-da12fd6d0038` (`7d2b07f`). Ask the owner first.
+- **Live:** `658a281` from `claude/magical-fermi-v64onl`, Worker version `80987a1d-602a-4daa-bc7c-af5efcc7e447`. It has everything in `main` plus the rebuilt Quick search: the person's words decide, the manual filters are hints, it can search every movie at once, and Claude can choose its own seats (the app verifies them).
+- **Tested live with the real model:**
+  - "2 seats together in the center tonight": one pick in 7.4 s.
+  - "2 tickets near Dix Hills, center, Dolby Cinema, after 12 PM, Saturday or Sunday": two Sunday picks at AMC Huntington Square 12 in 21.6 s. The version before this rebuild failed this request.
+  - Three options tonight, any movie: three cards in 23.3 s, and the first opened its map on the picked seats.
+- **Not tested live:** asking for open captions, and a split group that has a match (the one tried, five people in IMAX, was sold out).
+- **To roll back:** `2b913a68-d30a-4610-8ce2-b45f16adf109` (`717a7f7`) is the version before the rebuild. Ask the owner first.
 - **Active branch:** `claude/magical-fermi-v64onl`. Not merged into `main` yet, so `main` is behind the live site.
-- **Not live yet:** Quick search now treats the manual filters as hints, searches every movie by place, dates, time and format, lets Claude choose its own seats (the app verifies them), keeps open captions hidden, and writes 12-hour times. Tests pass, and the browser side worked on real listings with scripted replies. **The new instructions have not been tried with the real model.**
-- **Why the live version fails:** "2 tickets near Dix Hills, Dolby Cinema, after 12 PM, Saturday or Sunday" repeated Friday's search until it ran out of steps. The date fields were optional, so Claude kept leaving them out. Every tool field is now required.
+- **Keep every tool field required** in `worker/assistant.ts`. When the dates were optional, Claude kept leaving them out and repeated the same search.
 - **Known problem:** with a long movie title, **Clear chat** is pushed outside the Quick search panel once **Undo** appears (seen at a 1024 px wide window). The owner asked for no UI changes in this work, so leave it unless asked.
-- **Next:** try real requests locally with an Anthropic key in `.dev.vars` (the owner adds it), then deploy when the owner says so.
+- **Next:** ask the owner about merging into `main`. Broad requests take over 20 seconds, so speed is the next thing to improve.
