@@ -1,3 +1,4 @@
+import { hasOpenCaptions } from "./listings.mjs";
 import { searchHash, sharedSearch } from "./share.mjs";
 import { initPickers, syncPickers } from "./pickers.js";
 import {
@@ -128,6 +129,7 @@ const weights = [
 const phone = matchMedia("(max-width: 780px)");
 const views = ["Grid", "List", "Table", "Calendar", "Compare"];
 const checks = {
+  hideOpenCaptions: "Hide open captions",
   access: "Exclude wheelchair & companion seats",
   sides: "No unavailable neighbors",
   front: "Clear in front",
@@ -140,7 +142,11 @@ $("checks").innerHTML = Object.entries(checks)
       '<label><input type="checkbox" id="' +
       id +
       '" ' +
-      (id === "access" ? "checked" : "") +
+      (id === "hideOpenCaptions"
+        ? 'role="switch" checked'
+        : id === "access"
+          ? "checked"
+          : "") +
       ">" +
       label +
       "</label>",
@@ -234,6 +240,9 @@ function movieRows() {
   const title = $("movie").value;
   return catalog.filter((s) => s.movieTitle === title);
 }
+function captionAllowed(show) {
+  return !$("hideOpenCaptions").checked || !hasOpenCaptions(show);
+}
 function timeFits(s) {
   return (
     !$("strictTime").checked ||
@@ -241,7 +250,10 @@ function timeFits(s) {
   );
 }
 function scopedRows() {
-  return movieRows().filter(venueFilter()).filter(timeFits);
+  return movieRows()
+    .filter(venueFilter())
+    .filter(captionAllowed)
+    .filter(timeFits);
 }
 function labels() {
   const chains = selected("brands");
@@ -267,7 +279,7 @@ function labels() {
   // so we can still look for it just outside that window.
   if (venues.length)
     picks = picks.filter((t) => venues.some((s) => attributes(s).has(t)));
-  const rows = venues.filter(timeFits);
+  const rows = venues.filter(captionAllowed).filter(timeFits);
   const groups = rules(picks);
   const count = rows.filter(
     (s) => experienceAllowed(s, excluded) && !missing(s, groups).length,
@@ -289,6 +301,7 @@ $("experience").onclick = () => {
   });
 };
 $("strictTime").onchange = reprioritize;
+$("hideOpenCaptions").onchange = applyFormats;
 let formatTimer;
 function applyFormats() {
   clearTimeout(formatTimer);
@@ -745,7 +758,9 @@ function preferences() {
 function matches() {
   const strict = $("strictTime").checked;
   return partition(
-    movieRows().filter((s) => !prefs.heated || /heated/i.test(s.amenities)),
+    movieRows()
+      .filter(captionAllowed)
+      .filter((s) => !prefs.heated || /heated/i.test(s.amenities)),
     {
       venue: venueFilter(),
       picks: prefs.formats,
@@ -1322,7 +1337,12 @@ function badges(r) {
     prefs.formats?.length && matchesFormats({ format: f }, prefs.formats);
   return (
     '<div class="formatBadges">' +
-    [...(r.formats ?? [r.format])]
+    [
+      ...new Set([
+        ...(r.formats ?? [r.format]),
+        ...(hasOpenCaptions(r) ? ["Open captions"] : []),
+      ]),
+    ]
       .sort((a, b) => Number(picked(b)) - Number(picked(a)))
       .map(
         (f) =>

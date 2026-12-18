@@ -61,6 +61,7 @@ def shows(
                         continue
                     show["ticketUrl"] = safe_fandango_url(show["ticketUrl"])
                     if key in options:
+                        options[key]["openCaptions"] |= show["openCaptions"]
                         current = options[key]["formats"]
                         current.extend(
                             label for label in show["formats"] if label not in current

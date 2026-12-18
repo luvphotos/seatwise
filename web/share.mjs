@@ -36,6 +36,7 @@ export function searchHash(s, sort = "score") {
   for (const key of lists) for (const item of s[key] ?? []) p.append(key, item);
   for (const key of ["preferredDate", "earliest", "latest"])
     if (s[key]) p.set(key, s[key]);
+  if (s.advanced.hideOpenCaptions === false) p.set("hideOpenCaptions", "0");
   if (s.strictTime) p.set("strict", "1");
   p.set("party", s.party);
   if (s.zone !== "anywhere") p.set("zone", s.zone);
@@ -137,6 +138,7 @@ export function sharedSearch(hash, today) {
     if (!/^\d{1,3}$/.test(v) || +v > (key === "skip" ? 99 : 100)) fail();
     s.advanced[key] = v;
   }
+  s.advanced.hideOpenCaptions = get("hideOpenCaptions") !== "0";
   s.advanced.recline = get("recline") === "prefer" ? "prefer" : "";
   return s;
 }

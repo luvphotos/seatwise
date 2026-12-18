@@ -8,7 +8,7 @@ import {
   missing,
 } from "./experience.mjs";
 import { areaNames } from "./areas.mjs";
-import { miles } from "./listings.mjs";
+import { miles, hasOpenCaptions } from "./listings.mjs";
 
 // Approximate landmark centers. Direction means geographic latitude/longitude,
 // not street numbering or walking distance.
@@ -244,6 +244,7 @@ export function investigator(draft, catalog, brand) {
       (!p.brands.length || p.brands.includes(brand(s))) &&
       (!p.theaters.length || p.theaters.includes(s.name)) &&
       geo.every((g) => g.test(s)) &&
+      (p.hideOpenCaptions === false || !hasOpenCaptions(s)) &&
       (!p.heated || /heated/i.test(s.amenities)) &&
       experienceAllowed(s, p.excluded) &&
       !missing(s, required).length,

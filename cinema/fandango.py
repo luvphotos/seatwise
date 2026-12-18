@@ -318,6 +318,10 @@ def normalize_showtimes(movies):
                         "format": formats[0],
                         "formats": formats,
                         "amenities": amenity_text,
+                        "openCaptions": any(
+                            re.search(r"\bopen[\s-]*caption(?:s|ed|ing)?\b", label, re.I)
+                            for label in [format_name, amenity_text, *group_amenity_names(group), *formats]
+                        ),
                         "showtimeHashCode": showtime["showtimeHashCode"],
                         "ticketUrl": showtime["ticketingJumpPageURL"],
                         **meta,

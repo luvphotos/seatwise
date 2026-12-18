@@ -7,6 +7,17 @@ const normalized = (s) =>
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 const lookup = (s) => (Object.hasOwn(aliases, s) ? aliases[s] : null);
+// Open captions appear on the screen for everyone. Closed caption
+// equipment and foreign-language subtitles are separate listing features.
+const openCaption = /\bopen[\s-]*caption(?:s|ed|ing)?\b/i;
+export function hasOpenCaptions(show) {
+  return (
+    show.openCaptions === true ||
+    [show.amenities, show.format, ...(show.formats ?? [])].some((label) =>
+      openCaption.test(label),
+    )
+  );
+}
 export function formats(header, amenities, film) {
   const labels = new Set();
   function add(s) {
@@ -130,8 +141,14 @@ export function listings(data, place, radius, date) {
               extras,
               show.filmFormat,
             );
+            const openCaptions = [
+              variant.filmFormatHeader,
+              ...extras,
+              ...labels,
+            ].some((label) => openCaption.test(label));
             const prior = options.get(id);
             if (prior) {
+              prior.openCaptions ||= openCaptions;
               for (const label of labels)
                 if (!prior.formats.includes(label)) prior.formats.push(label);
               continue;
@@ -148,6 +165,7 @@ export function listings(data, place, radius, date) {
               format: labels[0],
               formats: labels,
               amenities,
+              openCaptions,
               id,
               ticketUrl: /^https:\/\/(tickets|www)\.fandango\.com\//.test(url)
                 ? url

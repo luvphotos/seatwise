@@ -3061,3 +3061,34 @@ main.agentActive > :not(#agentBoard,footer) {display:none!important}
   #shareSearch { padding: 0; width: 42px; height: 42px; align-self: flex-start; }
   #shareSearch span { display: none; }
 }
+
+#checks label:has(#hideOpenCaptions) {
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+#filters #checks #hideOpenCaptions {
+  appearance: none;
+  order: 1;
+  width: 42px;
+  height: 24px;
+  min-height: 0;
+  margin: 0;
+  padding: 3px;
+  background: var(--muted);
+  border: none;
+  border-radius: 20px;
+  cursor: pointer;
+}
+#filters #checks #hideOpenCaptions:checked { background: var(--action); }
+#hideOpenCaptions::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #0003;
+}
+#hideOpenCaptions:checked::before { transform: translateX(18px); }
