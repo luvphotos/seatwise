@@ -4,12 +4,15 @@
 import { plan, investigator } from "./seat-agent.mjs";
 import { validateListing } from "./quick-search.mjs";
 import { attributes } from "./experience.mjs";
+import { hasOpenCaptions } from "./listings.mjs";
+import { roomScore } from "./ranking.mjs?v=5";
 import { groupLabel, placementName } from "./grouping.mjs";
 
 export const maxSteps = 8;
-const pageSize = 80;
+const pageSize = 120;
 const maxChecks = 12;
-const maxMaps = 4;
+const maxMaps = 6;
+const radii = [2, 5, 10, 15, 25, 50, 100];
 const maxResult = 29000;
 
 // Each step resends the whole conversation for this message, unchanged, so
@@ -21,9 +24,11 @@ export async function runTurn({
   tools,
   signal,
   onStep,
+  verify,
   steps = maxSteps,
 }) {
   const messages = [{ role: "user", content: opening }];
+  const made = new Set();
   let searched = false;
   for (let step = 0; step < steps; step++) {
     const { content = [] } = await request({ messages }, signal);
@@ -36,13 +41,40 @@ export async function runTurn({
     const finish = content.find(
       (b) => b.type === "tool_use" && b.name === "show_results",
     );
-    if (finish)
-      return {
-        reply: String(finish.input?.reply || said).trim(),
-        picks: Array.isArray(finish.input?.picks) ? finish.input.picks : [],
-        searched,
-      };
     const uses = content.filter((b) => b.type === "tool_use");
+    if (finish) {
+      const picks = Array.isArray(finish.input?.picks) ? finish.input.picks : [];
+      // Claude may choose seats straight from the map. If one is taken or the
+      // group isn't together, say why and let it choose again.
+      let problem;
+      try {
+        if (step < steps - 1) verify?.(picks);
+      } catch (e) {
+        problem = e.message;
+      }
+      if (!problem)
+        return {
+          reply: String(finish.input?.reply || said).trim(),
+          picks,
+          searched,
+        };
+      messages.push(
+        { role: "assistant", content },
+        {
+          role: "user",
+          content: uses.map((use) => ({
+            type: "tool_result",
+            tool_use_id: use.id,
+            content:
+              use === finish
+                ? "Not shown yet. " + problem + " Fix the picks and reply, then call show_results again."
+                : "Skipped because show_results was called.",
+            is_error: true,
+          })),
+        },
+      );
+      continue;
+    }
     if (!uses.length) return { reply: said, picks: [], searched };
     messages.push({ role: "assistant", content });
     const last = step >= steps - 2;
@@ -53,6 +85,12 @@ export async function runTurn({
         failed = false;
       try {
         if (!Object.hasOwn(tools, use.name)) throw Error("Unknown tool.");
+        const call = use.name + JSON.stringify(use.input ?? {});
+        if (made.has(call))
+          throw Error(
+            "You already made this exact call. Read its result above, or change the values.",
+          );
+        made.add(call);
         output = await tools[use.name](use.input ?? {}, signal);
         if (use.name === "check_seats") searched = true;
       } catch (e) {
@@ -140,40 +178,157 @@ export function describeOption(map, group) {
     .join(" · ");
 }
 
-// One line per row, screen first. o open, x taken, w open accessible seat.
-// A space marks a gap wide enough to be an aisle.
+// One line per row, screen first: a picture, the open seats by ID, and the
+// seat nearest the middle. o open, x taken, w open accessible seat; a space
+// marks a gap wide enough to be an aisle. Open ranges are truly adjacent.
 export function rowMap(map) {
   const rows = [];
   for (const s of map.layout.seats) (rows[s.index] ??= []).push(s);
+  const run = new Map();
+  map.runs.forEach((ids, i) => ids.forEach((id) => run.set(id, i)));
   return rows
     .map((row, i) => {
       if (!row) return "";
       row.sort((a, b) => a.x - b.x);
       let line = "";
+      const open = [];
       row.forEach((s, j) => {
         const prev = row[j - 1];
         if (prev && s.x - prev.x > 1.65 * Math.max(s.width, prev.width))
           line += " ";
         line += s.status !== "A" ? "x" : s.accessible ? "w" : "o";
+        if (s.status !== "A" || s.accessible) return;
+        const last = open.at(-1);
+        if (last?.at(-1) === prev && prev && run.get(prev.id) === run.get(s.id))
+          last.push(s);
+        else open.push([s]);
       });
+      const middle = row.reduce((a, b) =>
+        Math.abs(b.offset - 0.5) < Math.abs(a.offset - 0.5) ? b : a,
+      );
       const label = map.rows?.[i]?.label ?? String(row[0].row);
-      return label.padEnd(3) + line;
+      return [
+        label.padEnd(3) + line,
+        "open " +
+          (open
+            .map((g) => g[0].id + (g.length > 1 ? "–" + g.at(-1).id : ""))
+            .join(", ") || "none"),
+        "middle " + middle.id + " view " + Math.round(middle.quality),
+      ].join(" · ");
     })
     .filter(Boolean)
     .join("\n");
 }
 
+// Seats Claude chose itself, such as "E7, E6" or "E7, E6 + F7" for two
+// blocks. Every seat must be open and each block must really sit together.
+export function chosenSeats(map, show, text, { party, accessible = false }) {
+  const byId = new Map(map.layout.seats.map((s) => [s.id.toLowerCase(), s]));
+  const where = " at " + show.name + " " + show.displayTime + ".";
+  const used = new Set();
+  const blocks = text.split("+").map((part) => {
+    const seats = part
+      .split(/[\s,]+/)
+      .filter(Boolean)
+      .map((id) => {
+        const seat = byId.get(id.toLowerCase());
+        if (!seat) throw Error("There is no seat " + id + where);
+        if (used.has(seat)) throw Error("Seat " + seat.id + " is listed twice.");
+        used.add(seat);
+        if (seat.status !== "A") throw Error("Seat " + seat.id + " is taken" + where);
+        if (seat.accessible && !accessible)
+          throw Error("Seat " + seat.id + " is a wheelchair or companion seat" + where);
+        return seat;
+      });
+    if (!seats.length) throw Error("List the seats in each block.");
+    const run = map.runs.find((ids) => ids.includes(seats[0].id)) ?? [];
+    const order = seats.map((s) => run.indexOf(s.id)).sort((a, b) => a - b);
+    if (order[0] < 0 || order.some((n, i) => i && n !== order[i - 1] + 1))
+      throw Error(
+        seats.map((s) => s.id).join(", ") +
+          " aren’t all next to each other" +
+          where +
+          " Use + between separate blocks.",
+      );
+    return order.map((n) => map.byId.get(run[n]));
+  });
+  const group = blocks.flat();
+  if (group.length !== party)
+    throw Error(
+      "That is " + group.length + " seats for a party of " + party + where,
+    );
+  const seat = Math.round(
+    group.reduce((n, s) => n + s.quality, 0) / group.length,
+  );
+  return {
+    group,
+    ...(blocks.length > 1
+      ? { blocks, kind: "blocks", split: blocks[0].length }
+      : { kind: "together", split: 0, closeness: 100 }),
+    seat,
+    score: seat * 0.75 + roomScore(show).value * 0.15 + (100 - map.busy) * 0.1,
+  };
+}
+
+// The manual filters as short background facts. Anything left at "no
+// preference" is omitted, so it can't be mistaken for a request.
+export function hints(f) {
+  const facts = {
+    movie: f.movie,
+    location: f.areas?.length ? f.areas.join(", ") : f.zip + " within " + f.radius + " mi",
+    dates: f.start === f.end ? f.start : f.start + " to " + f.end,
+    preferredDate: f.preferredDate,
+    startTimes:
+      f.earliest || f.latest
+        ? (f.earliest || "any") + " to " + (f.latest || "any") + (f.strictTime ? "" : ", preferred")
+        : "",
+    party: f.party,
+    seatingArea:
+      f.zone === "custom" ? "painted by hand" : f.zone === "anywhere" ? "" : f.zone,
+    splitSeating: f.layouts,
+    formats: f.picks,
+    preferredFormats: f.preferredFormats,
+    excludedFormats: f.excluded,
+    chains: f.brands,
+    theaters: f.theaters,
+    heatedSeats: f.heated,
+    prefersRecliners: f.recline === "prefer",
+    skipFrontRows: +f.skip,
+    maxUnavailablePercent: +f.crowd < 100 ? +f.crowd : 0,
+    openNeighborsOnly: f.sides,
+    openSeatsInFront: f.front,
+    openSeatsBehind: f.behind,
+    openCaptions: f.hideOpenCaptions === false ? "shown" : "hidden",
+  };
+  return Object.fromEntries(
+    Object.entries(facts).filter(([, v]) => (Array.isArray(v) ? v.length : v)),
+  );
+}
+
 // Short IDs keep tool results compact and stay valid for the whole chat, so
 // a later message can refer to a card shown earlier.
-export function createTools({ read, today, brand, listings, examine }) {
-  let ids, shows, options, counts, base, pool;
+export function createTools({
+  read,
+  filters = read,
+  today,
+  brand,
+  listings,
+  examine,
+}) {
+  let ids, shows, options, counts, checked, base, pool, titles;
+  // Each chat message searches afresh. IDs and loaded maps carry over.
+  function begin() {
+    pool = new Map();
+    titles = new Set();
+  }
   function reset() {
     ids = new Map();
     shows = new Map();
     options = new Map();
     counts = new Map();
+    checked = new Map();
     base = null;
-    pool = [];
+    begin();
   }
   reset();
   const key = (show) => {
@@ -195,14 +350,24 @@ export function createTools({ read, today, brand, listings, examine }) {
   }
 
   async function find_showtimes(input, signal) {
+    const text = (k) => (typeof input[k] === "string" ? input[k].trim() : "");
+    const list = (k) => (Array.isArray(input[k]) ? input[k] : []);
     const changes = [];
-    for (const field of ["start", "end", "zip"])
-      if (typeof input[field] === "string" && input[field].trim())
-        changes.push({ field, value: input[field].trim() });
-    if (Number.isInteger(input.radius))
-      changes.push({ field: "radius", value: String(input.radius) });
-    if (Array.isArray(input.areas) && input.areas.length)
-      changes.push({ field: "areas", value: input.areas.join("|") });
+    for (const field of ["start", "end"])
+      if (text(field)) changes.push({ field, value: text(field) });
+    if (list("areas").length)
+      changes.push({ field: "areas", value: list("areas").join("|") });
+    else {
+      if (text("zip")) changes.push({ field: "zip", value: text("zip") });
+      if (input.radius > 0 && (text("zip") || !(base ?? read()).areas.length))
+        changes.push({
+          field: "radius",
+          value: String(radii.find((r) => r >= input.radius) ?? radii.at(-1)),
+        });
+    }
+    for (const k of ["earliest", "latest"])
+      if (text(k) && !/^([01]\d|2[0-3]):[0-5]\d$/.test(text(k)))
+        throw Error("Use 24-hour HH:MM for " + k + ", such as 12:00 or 18:30.");
     const draft = plan(base ?? read(), changes, today);
     const catalog = await listings(draft, signal);
     signal?.throwIfAborted();
@@ -211,56 +376,112 @@ export function createTools({ read, today, brand, listings, examine }) {
       : draft.zip + " within " + draft.radius + " mi";
     const dates =
       draft.start === draft.end ? draft.start : draft.start + " to " + draft.end;
-    if (!catalog.length) {
-      base = draft;
+    base = draft;
+    if (!catalog.length)
       return "No reserved-seat listings in " + where + " for " + dates + ".";
+    let movie = "";
+    if (text("movie")) {
+      try {
+        ({ movie } = validateListing(
+          { ...draft, movie: text("movie"), brands: [], theaters: [], picks: [] },
+          catalog,
+          brand,
+        ));
+      } catch (e) {
+        const names = [...new Set(catalog.map((s) => s.movieTitle))];
+        throw Error(
+          e.message + " Playing in " + where + ", " + dates + ": " + names.slice(0, 60).join("; "),
+        );
+      }
+      base = { ...draft, movie };
     }
-    if (!String(input.movie ?? "").trim()) {
-      base = draft;
-      const counts = new Map();
-      for (const s of catalog)
-        counts.set(s.movieTitle, (counts.get(s.movieTitle) ?? 0) + 1);
-      return (
-        "Titles playing in " +
-        where +
-        ", " +
-        dates +
-        " (showtimes):\n" +
-        [...counts]
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 60)
-          .map(([t, n]) => t + " (" + n + ")")
-          .join("\n")
-      );
-    }
-    const { movie } = validateListing(
-      { ...draft, movie: String(input.movie), brands: [], theaters: [], picks: [] },
-      catalog,
-      brand,
-    );
-    base = { ...draft, movie };
-    const theater = normalize(input.theater ?? "");
-    pool = catalog
-      .filter(
-        (s) =>
-          s.movieTitle === movie && (!theater || normalize(s.name).includes(theater)),
-      )
+    const captions =
+      input.open_captions === "include" || input.open_captions === "only"
+        ? input.open_captions
+        : filters().hideOpenCaptions === false
+          ? "include"
+          : "hide";
+    base.hideOpenCaptions = captions === "hide";
+    const theater = normalize(text("theater"));
+    const formats = list("formats");
+    // Named tests, so an empty result can say which requirement ruled it out.
+    const tests = {
+      theater: (s) => !theater || normalize(s.name).includes(theater),
+      "start time": (s) =>
+        (!text("earliest") || s.time >= text("earliest")) &&
+        (!text("latest") || s.time <= text("latest")),
+      format: (s) => !formats.length || formats.some((f) => attributes(s).has(f)),
+      captions: (s) =>
+        captions === "include" || hasOpenCaptions(s) === (captions === "only"),
+    };
+    const listed = catalog.filter((s) => !movie || s.movieTitle === movie);
+    const passes = (s, skip) =>
+      Object.entries(tests).every(([name, test]) => name === skip || test(s));
+    const found = listed
+      .filter((s) => passes(s))
       .sort(
         (a, b) =>
           (a.date + a.time).localeCompare(b.date + b.time) ||
-          a.name.localeCompare(b.name),
+          a.name.localeCompare(b.name) ||
+          a.movieTitle.localeCompare(b.movieTitle),
       );
-    if (!pool.length) return "No " + movie + " showtimes at a theater matching “" + input.theater + "”.";
+    const scope = (movie || "All movies") + " · " + where + " · " + dates;
+    const hidden =
+      captions === "hide"
+        ? listed.filter((s) => passes(s, "captions")).length - found.length
+        : 0;
+    const note = hidden
+      ? hidden +
+        " open-caption showings left out, because the person hides them."
+      : "";
+    if (!found.length) {
+      const why = Object.keys(tests)
+        .map((name) => [name, listed.filter((s) => passes(s, name)).length])
+        .filter(([, n]) => n)
+        .map(([name, n]) => n + " if you ignore " + name);
+      const seen = [...new Set(listed.flatMap((s) => [...attributes(s)]))];
+      return [
+        scope,
+        "None of the " + listed.length + " showtimes fit every requirement.",
+        why.length ? "Would fit: " + why.join(", ") + "." : "",
+        formats.length ? "Formats listed here: " + seen.join(", ") + "." : "",
+        note,
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
+    for (const s of found) pool.set(s.id, s);
+    const names = [...new Set(found.map((s) => s.movieTitle))];
+    if (!movie && found.length > pageSize) {
+      const summary = names
+        .map((title) => {
+          const rows = found.filter((s) => s.movieTitle === title);
+          const kinds = new Set(rows.flatMap((s) => s.formats ?? [s.format]));
+          return [rows.length, title + " (" + rows.length + ": " + [...kinds].join(", ") + ")"];
+        })
+        .sort((a, b) => b[0] - a[0]);
+      return [
+        scope,
+        found.length + " showtimes fit. Titles (showtimes: formats):",
+        ...summary.slice(0, 60).map(([, line]) => line),
+        "Name a movie, or narrow the dates, times, formats or theater, to list showtimes.",
+        note,
+      ]
+        .filter(Boolean)
+        .join("\n");
+    }
     const offset = Number.isInteger(input.offset)
-      ? Math.max(0, Math.min(input.offset, pool.length - 1))
+      ? Math.max(0, Math.min(input.offset, found.length - 1))
       : 0;
-    const page = pool.slice(offset, offset + pageSize);
-    const venues = [...new Set(page.map((s) => s.name))];
-    const venue = new Map(venues.map((n, i) => [n, "T" + (i + 1)]));
-    const theaters = venues.map((name) => {
+    const page = found.slice(offset, offset + pageSize);
+    const code = (prefix, values) =>
+      new Map([...new Set(values)].map((v, i) => [v, prefix + (i + 1)]));
+    const venue = code("T", page.map((s) => s.name));
+    const film = code("M", page.map((s) => s.movieTitle));
+    const theaters = [...venue].map(([name, k]) => {
       const s = page.find((x) => x.name === name);
       return [
-        venue.get(name),
+        k,
         name,
         s.area || (Number.isFinite(s.miles) ? s.miles + " mi" : ""),
         Number.isFinite(s.lat) ? s.lat.toFixed(3) + "," + s.lon.toFixed(3) : "",
@@ -269,17 +490,28 @@ export function createTools({ read, today, brand, listings, examine }) {
         .join(" · ");
     });
     const lines = page.map((s) =>
-      [key(s), venue.get(s.name), when(s), features(s)].join(" · "),
+      [
+        key(s),
+        venue.get(s.name),
+        movie ? "" : film.get(s.movieTitle),
+        when(s),
+        features(s),
+        captions !== "hide" && hasOpenCaptions(s) ? "Open captions" : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
     );
     const next = offset + page.length;
     return [
-      movie + " · " + where + " · " + dates,
-      "Showtimes " + (offset + 1) + "–" + next + " of " + pool.length + ".",
+      scope,
+      "Showtimes " + (offset + 1) + "–" + next + " of " + found.length + ".",
+      ...(movie ? [] : ["Movies:", ...[...film].map(([t, k]) => k + " · " + t)]),
       "Theaters:",
       ...theaters,
       "Showtimes:",
       ...lines,
-      next < pool.length ? "More: offset " + next : "",
+      next < found.length ? "More: offset " + next : "",
+      note,
     ]
       .filter(Boolean)
       .join("\n");
@@ -294,58 +526,77 @@ export function createTools({ read, today, brand, listings, examine }) {
     if (unknown.length)
       throw Error("Unknown showtime IDs: " + unknown.join(", ") + ". Call find_showtimes first.");
     const chosen = list.map((k) => shows.get(k));
-    const movie = chosen[0].movieTitle;
-    if (chosen.some((s) => s.movieTitle !== movie))
-      throw Error("Check one movie at a time.");
+    for (const s of chosen) titles.add(s.movieTitle);
     const changes = [];
     const set = (field, value) => changes.push({ field, value: String(value) });
-    if (Number.isInteger(input.party)) set("party", input.party);
-    if (typeof input.zone === "string") set("zone", input.zone);
-    if (Array.isArray(input.layouts)) set("layouts", input.layouts.join("|"));
-    if (typeof input.blocks === "string") set("blocks", input.blocks.trim());
-    if (Number.isInteger(input.skip_front_rows)) set("skip", input.skip_front_rows);
-    for (const [name, field] of [
-      ["avoid_accessible", "access"],
-      ["no_taken_neighbors", "sides"],
-      ["no_taken_in_front", "front"],
-      ["no_taken_behind", "behind"],
-    ])
-      if (typeof input[name] === "boolean") set(field, input[name]);
-    // Seating can change on its own; a party change otherwise clears blocks.
-    const current = { ...(base ?? read()), movie };
+    if (Number.isInteger(input.party) && input.party > 0) set("party", input.party);
+    const current = { ...(base ?? read()), movie: chosen[0].movieTitle };
+    if (input.zone === "painted") {
+      if (filters().zone !== "custom")
+        throw Error("The person hasn’t painted a seating area. Choose another zone.");
+      current.zone = "custom";
+      current.cells = filters().cells;
+    } else set("zone", input.zone || "anywhere");
+    // Seating rules come from this call, never from leftover filters.
+    set("layouts", (input.layouts ?? []).join("|"));
+    set("blocks", String(input.blocks ?? "").trim());
+    set("skip", input.skip_front_rows ?? 0);
+    set("access", input.avoid_accessible !== false);
+    for (const side of ["sides", "front", "behind"])
+      set(side, (input.keep_open ?? []).includes(side));
     const draft = plan(current, changes, today);
     base = draft;
     // Claude has already chosen the showtimes. Keep only seating rules so the
     // engine never hides a showing it was asked to check.
     const rules = {
       ...draft,
+      movies: [...titles],
       brands: [],
       theaters: [],
       picks: [],
       excluded: [],
+      preferredFormats: [],
       bounds: "",
       heated: false,
       strictTime: false,
       crowd: 100,
       minSeat: 0,
       minRoom: 0,
+      hideOpenCaptions:
+        draft.hideOpenCaptions !== false && !chosen.some(hasOpenCaptions),
     };
-    // The rest of the listing stays queued for "Check more showtimes".
+    // Other showtimes that fit stay queued for "Check more showtimes".
     const picked = new Set(chosen.map((s) => s.id));
     const scope = [
       ...chosen,
-      ...pool.filter((s) => s.movieTitle === movie && !picked.has(s.id)),
+      ...[...pool.values()].filter(
+        (s) => titles.has(s.movieTitle) && !picked.has(s.id),
+      ),
     ];
     const engine = investigator(rules, scope, brand);
-    const checked = await examine(engine, chosen, signal);
+    const results = await examine(engine, chosen, signal);
     signal?.throwIfAborted();
-    const maps = input.show_map === true;
+    const several = new Set(chosen.map((s) => s.movieTitle)).size > 1;
     return chosen
       .map((show, i) => {
-        const { map, result } = checked.get(show.id) ?? {};
-        const head = [key(show), show.name, when(show), features(show)].join(" · ");
+        const { map, result } = results.get(show.id) ?? {};
+        const head = [
+          key(show),
+          several ? show.movieTitle : "",
+          show.name,
+          when(show),
+          features(show),
+        ]
+          .filter(Boolean)
+          .join(" · ");
         if (!map?.layout)
           return head + "\n  " + (map?.unavailable ? "No seat map for this showing." : "Seat map didn’t load.");
+        checked.set(show.id, {
+          map,
+          result,
+          party: draft.party,
+          accessible: draft.access === false,
+        });
         const seats = map.layout.seats;
         const open = seats.filter((s) => s.status === "A").length;
         const lines = [
@@ -360,12 +611,12 @@ export function createTools({ read, today, brand, listings, examine }) {
             (map.optics ? ". View scores use this room's measured geometry." : "."),
         ];
         const groups = result?.groups?.slice(0, 3) ?? [];
-        if (!groups.length) lines.push("  No option fits these seating rules.");
+        if (!groups.length) lines.push("  No suggestion fits these seating rules.");
         for (const g of groups)
           lines.push("  " + register(show, g) + ": " + describeOption(map, g));
-        if (maps && i < maxMaps)
+        if (input.show_map !== false && i < maxMaps)
           lines.push(
-            "  Map, screen at top (o open, x taken, w accessible, space = aisle):",
+            "  Rows, screen first (o open, x taken, w accessible, space = aisle):",
             ...rowMap(map)
               .split("\n")
               .map((l) => "    " + l),
@@ -375,10 +626,40 @@ export function createTools({ read, today, brand, listings, examine }) {
       .join("\n");
   }
 
+  // "s12.1" is a suggestion; "s12: E7, E6" is Claude's own choice of seats.
+  function resolve(pick) {
+    const text = String(pick).trim();
+    if (options.has(text)) return options.get(text);
+    const [, k, seats] = /^(s\d+)\s*:\s*(.+)$/.exec(text) ?? [];
+    const show = shows.get(k);
+    if (!show) throw Error("“" + text + "” isn’t an option ID or a showtime with seats.");
+    const facts = checked.get(show.id);
+    if (!facts) throw Error("Check seats for " + k + " before choosing seats there.");
+    const group = chosenSeats(facts.map, show, seats, facts);
+    // Reuse the engine's own group when it is the same seats.
+    const same = facts.result?.groups?.find(
+      (g) =>
+        !g.split === !group.split &&
+        g.group.length === group.group.length &&
+        g.group.every((s) => group.group.includes(s)),
+    );
+    return options.get(register(show, same ?? group));
+  }
+
   return {
     tools: { find_showtimes, check_seats },
+    begin,
     reset,
-    option: (k) => options.get(k),
+    option(k) {
+      try {
+        return resolve(k);
+      } catch {
+        return undefined;
+      }
+    },
+    verify(picks) {
+      picks.forEach(resolve);
+    },
     // Give a card already on screen a stable ID for follow-up questions.
     label(row) {
       const group = row.picked ?? row.groups?.[0];

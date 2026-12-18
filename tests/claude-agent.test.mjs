@@ -1,8 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  chosenSeats,
   createTools,
   describeOption,
+  hints,
   opening,
   rowMap,
   runTurn,
@@ -81,13 +83,20 @@ function show(i, overrides = {}) {
   };
 }
 const brand = (s) => s.name.split(" ")[0];
-function setup(catalog = [show(1), show(2), show(3, { movieTitle: "Other" })]) {
-  const checked = [];
+function setup(
+  catalog = [show(1), show(2), show(3, { movieTitle: "Other" })],
+  saved = {},
+) {
+  const checked = [],
+    asked = [];
   const tools = createTools({
-    read: () => structuredClone(filters),
+    read: () => structuredClone({ ...filters, ...saved }),
     today,
     brand,
-    listings: async () => catalog,
+    async listings(draft) {
+      asked.push(draft);
+      return catalog;
+    },
     async examine(engine, chosen) {
       checked.push(chosen.map((s) => s.id));
       return new Map(
@@ -98,14 +107,15 @@ function setup(catalog = [show(1), show(2), show(3, { movieTitle: "Other" })]) {
       );
     },
   });
-  return { tools, checked };
+  return { tools, checked, asked };
 }
 
-test("find_showtimes lists titles, then a movie's theaters and showtimes", async () => {
+test("find_showtimes covers every movie at once, then one movie's showtimes", async () => {
   const { tools } = setup();
-  const titles = await tools.tools.find_showtimes({ movie: "" });
-  assert.match(titles, /Example Movie \(2\)/);
-  assert.match(titles, /Other \(1\)/);
+  const every = await tools.tools.find_showtimes({ movie: "" });
+  assert.match(every, /^All movies · Manhattan/);
+  assert.match(every, /M1 · Example Movie\nM2 · Other/);
+  assert.match(every, /s3 · T1 · M2 · /);
   const list = await tools.tools.find_showtimes({ movie: "example" });
   assert.match(list, /^Example Movie · Manhattan/);
   assert.match(list, /T1 · AMC Empire 25 · Manhattan · 40\.750,-73\.990/);
@@ -117,14 +127,17 @@ test("find_showtimes lists titles, then a movie's theaters and showtimes", async
 });
 
 test("find_showtimes pages long listings and validates dates", async () => {
-  const many = Array.from({ length: 100 }, (_, i) => show(i));
+  const many = Array.from({ length: 150 }, (_, i) => show(i));
   const { tools } = setup(many);
   const first = await tools.tools.find_showtimes({ movie: "Example Movie" });
-  assert.match(first, /Showtimes 1–80 of 100/);
-  assert.match(first, /More: offset 80/);
-  const next = await tools.tools.find_showtimes({ movie: "Example Movie", offset: 80 });
-  assert.match(next, /Showtimes 81–100 of 100/);
+  assert.match(first, /Showtimes 1–120 of 150/);
+  assert.match(first, /More: offset 120/);
+  const next = await tools.tools.find_showtimes({ movie: "Example Movie", offset: 120 });
+  assert.match(next, /Showtimes 121–150 of 150/);
   assert.doesNotMatch(next, /More:/);
+  const titles = await tools.tools.find_showtimes({ movie: "" });
+  assert.match(titles, /150 showtimes fit\. Titles/);
+  assert.match(titles, /Example Movie \(150: IMAX\)/);
   await assert.rejects(
     tools.tools.find_showtimes({ movie: "Example Movie", start: "2026-12-01" }),
   );
@@ -140,7 +153,7 @@ test("check_seats returns verified options, a row map and pickable IDs", async (
     party: 3,
     zone: "center",
   });
-  assert.match(none, /No option fits these seating rules/);
+  assert.match(none, /No suggestion fits these seating rules/);
   const out = await tools.tools.check_seats({
     showtimes: ["s1", "s2"],
     party: 2,
@@ -150,8 +163,8 @@ test("check_seats returns verified options, a row map and pickable IDs", async (
   assert.deepEqual(checked[1], [show(1).id, show(2).id]);
   assert.match(out, /60 seats, 2% unavailable \(59 open\)/);
   assert.match(out, /s1\.1: .* · Side by side · row . of 6 · /);
-  const map = out.split("Map, screen at top")[1];
-  assert.match(map, /C {2}ooooo xwooo/);
+  const map = out.split("Rows, screen first")[1];
+  assert.match(map, /C {2}ooooo xwooo · open C0–C4, C7–C9 · middle C[45] view \d+/);
   const option = tools.option("s1.1");
   assert.equal(option.id, show(1).id);
   assert.equal(option.group.group.length, 2);
@@ -181,7 +194,7 @@ test("seat summaries and row maps describe the room", () => {
   const map = room();
   const lines = rowMap(map).split("\n");
   assert.equal(lines.length, 6);
-  assert.equal(lines[2], "C  ooooo xwooo");
+  assert.match(lines[2], /^C  ooooo xwooo · open C0–C4, C7–C9 · middle C[45] view \d+$/);
   const group = { group: [map.byId.get("D2"), map.byId.get("D3")], seat: 80, score: 75 };
   assert.match(describeOption(map, group), /D2 \+ D3 · Side by side · row D of 6 · left middle · view 80/);
 });
@@ -284,4 +297,187 @@ test("the opening message separates context, chat and the request", () => {
     text,
     '<context>\n{"today":"2026-12-18"}\n</context>\n<recent_chat>\nuser: 4 seats\n</recent_chat>\n<request>\nthe second one\n</request>',
   );
+});
+
+test("formats, times, dates and place come from the request, not the filters", async () => {
+  const day = (n) => "2026-12-" + n;
+  const dolby = { format: "Dolby Cinema", formats: ["Dolby Cinema"] };
+  const catalog = [
+    show(1, { date: day(19), time: "11:00", displayTime: "11:00 AM", ...dolby }),
+    show(2, { date: day(19), time: "14:00", displayTime: "2:00 PM", ...dolby }),
+    show(3, { date: day(20), time: "19:00", displayTime: "7:00 PM" }),
+    show(4, { date: day(20), time: "15:00", displayTime: "3:00 PM", movieTitle: "Other", ...dolby }),
+  ];
+  // Leftover filters that contradict the request.
+  const { tools, asked } = setup(catalog, {
+    areas: ["Manhattan"],
+    picks: ["IMAX"],
+    brands: ["Regal"],
+    earliest: "20:00",
+    strictTime: true,
+  });
+  const out = await tools.tools.find_showtimes({
+    movie: "",
+    start: day(19),
+    end: day(20),
+    zip: "11746",
+    radius: 20,
+    areas: [],
+    earliest: "12:00",
+    latest: "",
+    formats: ["Dolby Cinema"],
+    theater: "",
+    open_captions: "setting",
+    offset: 0,
+  });
+  assert.match(out, /^All movies · 11746 within 25 mi · 2026-12-19 to 2026-12-20/);
+  assert.match(out, /Showtimes 1–2 of 2/);
+  assert.match(out, /2:00 PM · Dolby Cinema/);
+  assert.match(out, /3:00 PM · Dolby Cinema/);
+  assert.doesNotMatch(out, /11:00 AM|7:00 PM/);
+  const [{ zip, radius, areas, start, end }] = asked;
+  assert.deepEqual({ zip, radius, areas, start, end }, {
+    zip: "11746", radius: "25", areas: [], start: day(19), end: day(20),
+  });
+  await assert.rejects(
+    tools.tools.find_showtimes({ movie: "", earliest: "noon" }),
+    /24-hour HH:MM/,
+  );
+});
+
+test("an empty search says which requirement ruled showtimes out", async () => {
+  const { tools } = setup();
+  const out = await tools.tools.find_showtimes({ movie: "example", formats: ["Dolby Cinema"] });
+  assert.match(out, /None of the 2 showtimes fit/);
+  assert.match(out, /Would fit: 2 if you ignore format/);
+  assert.match(out, /Formats listed here: .*IMAX/);
+  await assert.rejects(
+    tools.tools.find_showtimes({ movie: "missing film" }),
+    /Playing in Manhattan, .*: Example Movie; Other/,
+  );
+});
+
+test("hidden open captions stay hidden unless the person asks for them", async () => {
+  const catalog = [show(1, { openCaptions: true }), show(2)];
+  const hidden = setup(catalog, { hideOpenCaptions: true });
+  const out = await hidden.tools.tools.find_showtimes({ movie: "example", open_captions: "setting" });
+  assert.match(out, /Showtimes 1–1 of 1/);
+  assert.match(out, /1 open-caption showings left out/);
+  const only = await hidden.tools.tools.find_showtimes({ movie: "example", open_captions: "only" });
+  assert.match(only, /Showtimes 1–1 of 1/);
+  assert.match(only, /Open captions/);
+  const shown = setup(catalog, { hideOpenCaptions: false });
+  assert.match(
+    await shown.tools.tools.find_showtimes({ movie: "example", open_captions: "setting" }),
+    /Showtimes 1–2 of 2/,
+  );
+});
+
+test("one check can compare movies and ignores leftover seating filters", async () => {
+  const { tools } = setup(undefined, { sides: true, skip: 99, zone: "custom", cells: [] });
+  await tools.tools.find_showtimes({ movie: "" });
+  const out = await tools.tools.check_seats({
+    showtimes: ["s1", "s3"],
+    party: 2,
+    zone: "anywhere",
+    layouts: [],
+    blocks: "",
+    skip_front_rows: 0,
+    avoid_accessible: true,
+    keep_open: [],
+    show_map: false,
+  });
+  assert.match(out, /s1 · Example Movie · /);
+  assert.match(out, /s3 · Other · /);
+  assert.match(out, /s3\.1: /);
+  assert.doesNotMatch(out, /No suggestion|Rows, screen/);
+});
+
+test("Claude can choose its own seats, and the app checks them", async () => {
+  const { tools } = setup();
+  await tools.tools.find_showtimes({ movie: "Example Movie" });
+  assert.throws(() => tools.verify(["s1: D1, D2"]), /Check seats for s1/);
+  await tools.tools.check_seats({ showtimes: ["s1"], party: 2 });
+  tools.verify(["s1: d2, D1"]);
+  const { id, group } = tools.option("s1: D2, D1");
+  assert.equal(id, show(1).id);
+  assert.deepEqual(group.group.map((s) => s.id), ["D1", "D2"]);
+  assert.ok(group.seat > 0 && group.score > 0);
+  const split = tools.option("s1: D1 + E1").group;
+  assert.equal(split.kind, "blocks");
+  assert.equal(split.blocks.length, 2);
+  for (const [pick, why] of [
+    ["s1: C5, C4", /C5 is taken/],
+    ["s1: D4, D5", /aren’t all next to each other/],
+    ["s1: D1, D3", /aren’t all next to each other/],
+    ["s1: D1", /1 seats for a party of 2/],
+    ["s1: D1, D1", /listed twice/],
+    ["s1: C6, C7", /wheelchair or companion/],
+    ["s1: Z9, Z8", /no seat Z9/],
+    ["s9: D1, D2", /isn’t an option ID/],
+  ]) {
+    assert.throws(() => tools.verify([pick]), why, pick);
+    assert.equal(tools.option(pick), undefined);
+  }
+  const map = room();
+  assert.throws(() => chosenSeats(map, show(1), "D1, D2 + ", { party: 2 }), /each block/);
+});
+
+test("a bad pick goes back to Claude instead of onto the screen", async () => {
+  const sent = [];
+  const finish = (id, picks) => ({
+    content: [{ type: "tool_use", id, name: "show_results", input: { reply: "Here.", picks } }],
+  });
+  const replies = [finish("t1", ["s1: C5, C4"]), finish("t2", ["s1: C3, C4"])];
+  const turn = await runTurn({
+    opening: "go",
+    tools: {},
+    request: async (body) => {
+      sent.push(structuredClone(body));
+      return replies.shift();
+    },
+    verify(picks) {
+      if (picks[0].includes("C5")) throw Error("Seat C5 is taken.");
+    },
+  });
+  assert.deepEqual(turn.picks, ["s1: C3, C4"]);
+  const result = sent[1].messages.at(-1).content[0];
+  assert.equal(result.tool_use_id, "t1");
+  assert.equal(result.is_error, true);
+  assert.match(result.content, /Not shown yet\. Seat C5 is taken\./);
+});
+
+test("repeating an identical lookup is refused instead of wasting a step", async () => {
+  let calls = 0;
+  const sent = [];
+  await runTurn({
+    opening: "go",
+    steps: 3,
+    request: async (body) => {
+      sent.push(structuredClone(body));
+      return {
+        content: [{ type: "tool_use", id: "t" + sent.length, name: "find_showtimes", input: { movie: "x" } }],
+      };
+    },
+    tools: { find_showtimes: async () => "listing " + ++calls },
+  });
+  assert.equal(calls, 1);
+  assert.match(sent[2].messages.at(-1).content[0].content, /already made this exact call/);
+});
+
+test("filters reach Claude as short hints without empty settings", () => {
+  assert.deepEqual(hints({ ...filters, movie: "Example Movie", crowd: "100", skip: "0" }), {
+    movie: "Example Movie",
+    location: "Manhattan",
+    dates: today,
+    party: 2,
+    openCaptions: "hidden",
+  });
+  const busy = hints({ ...filters, areas: [], earliest: "18:00", zone: "custom", cells: [1], crowd: "60", hideOpenCaptions: false });
+  assert.equal(busy.location, "10001 within 5 mi");
+  assert.equal(busy.startTimes, "18:00 to any, preferred");
+  assert.equal(busy.seatingArea, "painted by hand");
+  assert.equal(busy.maxUnavailablePercent, 60);
+  assert.equal(busy.openCaptions, "shown");
+  assert.equal(busy.cells, undefined);
 });

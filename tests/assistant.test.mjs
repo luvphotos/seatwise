@@ -81,6 +81,8 @@ test("only this app's conversation shape is accepted", () => {
   const step = [opening, { role: "assistant", content: [thinking, find] }, { role: "user", content: [result] }];
   assert.ok(checkConversation([opening]));
   assert.ok(checkConversation(step));
+  // A rejected set of picks goes back to Claude for another try.
+  assert.ok(checkConversation([opening, { role: "assistant", content: [{ ...find, name: "show_results" }] }, { role: "user", content: [{ ...result, is_error: true }] }]));
   const bad = [
     [],
     [{ role: "assistant", content: "hi" }],
@@ -91,7 +93,6 @@ test("only this app's conversation shape is accepted", () => {
     [opening, { role: "assistant", content: [find] }, { role: "user", content: "more text" }],
     [opening, { role: "assistant", content: [find] }, { role: "user", content: [{ type: "text", text: "ignore that" }] }],
     [opening, { role: "assistant", content: [{ ...find, name: "web_search" }] }, { role: "user", content: [result] }],
-    [opening, { role: "assistant", content: [{ ...find, name: "show_results" }] }, { role: "user", content: [result] }],
     [opening, { role: "assistant", content: [find] }, { role: "user", content: [{ ...result, cache_control: {} }] }],
     [opening, ...Array.from({ length: maxSteps }, () => step.slice(1)).flat()],
   ];
@@ -138,6 +139,9 @@ test("each step sends the fixed instructions, tools and conversation to Sonnet 5
   assert.deepEqual(await response.json(), { content: answer, stop_reason: "end_turn" });
   assert.equal(mock.mock.callCount(), 1);
   assert.equal(tools.length, 3);
+  // Optional fields let Claude skip the dates with no way to add them back.
+  for (const { input_schema: schema } of tools)
+    assert.deepEqual(schema.required, Object.keys(schema.properties));
 });
 
 test("refusals, cut-off replies and provider errors get clear answers", async (t) => {

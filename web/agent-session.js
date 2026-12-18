@@ -1,9 +1,8 @@
 import { investigator, plan } from "./seat-agent.mjs";
 import { shortlist } from "./chat-context.mjs";
-import { categories } from "./experience.mjs";
-import { prepare } from "./ranking.mjs?v=5";
+import { prepare, roomScore } from "./ranking.mjs?v=5";
 import { loadMaps } from "./live-map.mjs";
-import { createTools, opening, runTurn } from "./claude-agent.mjs";
+import { createTools, hints, opening, runTurn } from "./claude-agent.mjs";
 
 export function createAgent({
   seed,
@@ -20,11 +19,6 @@ export function createAgent({
   const rows = () => session?.results ?? source().rows;
   function context(displayed) {
     const { choices, matches } = shortlist(rows(), displayed);
-    const { cells, ...filters } = read();
-    if (filters.areas.length) {
-      delete filters.zip;
-      delete filters.radius;
-    }
     const shows = lastCatalog?.shows ?? source().shows;
     return {
       choices,
@@ -33,8 +27,9 @@ export function createAgent({
         weekday: new Date(today + "T12:00:00").toLocaleDateString("en-US", {
           weekday: "long",
         }),
-        filters,
-        experiences: categories,
+        // Background only. The person's own words decide.
+        filters: hints(seed()),
+        ...(session ? { lastSearch: hints(session.p) } : {}),
         titles: [...new Set(shows.map((s) => s.movieTitle))]
           .slice(0, 20)
           .map((n) => n.slice(0, 70)),
@@ -169,6 +164,8 @@ export function createAgent({
     return result;
   }
   async function apply(changes, signal, restore, all) {
+    // Keep to the showtimes Claude found rather than every listing.
+    if (all && session && !restore && !changes.length) return scan(signal, true);
     const previous = structuredClone(read());
     const draft = restore ?? plan(previous, changes, today);
     const shows = await listings(listingQuery(draft), signal);
@@ -177,6 +174,7 @@ export function createAgent({
     initial ??= previous;
     session = {
       ...next,
+      shows: new Map(next.candidates.map((s) => [s.id, s])),
       cache: session?.maps,
       maps: new Map(),
       results: [],
@@ -191,8 +189,13 @@ export function createAgent({
   // the new seating rules, then load the rest. The results board updates live.
   async function examine(engine, chosen, signal) {
     const previous = session;
-    const same = previous?.p.movie === engine.p.movie;
+    const films = (p) => p.movies ?? [p.movie];
+    const same =
+      !!previous && films(previous.p).some((m) => films(engine.p).includes(m));
     const maps = same ? previous.maps : new Map();
+    // Seats sell between messages, so reload a chosen map that has aged.
+    for (const { id } of chosen)
+      if (!(maps.get(id)?.checked > Date.now() / 1000 - 60)) maps.delete(id);
     const known = new Map(
       [
         ...(same ? (previous.shows?.values() ?? previous.candidates) : []),
@@ -228,8 +231,39 @@ export function createAgent({
       ]),
     );
   }
+  // Put Claude's picks first on the board, with the seats it chose. They stay
+  // there while more showtimes load.
+  function feature(picks) {
+    const order = new Map(picks.map((o, i) => [o.id, i]));
+    const { compare } = session;
+    session.compare = (a, b) =>
+      (order.get(a.id) ?? Infinity) - (order.get(b.id) ?? Infinity) ||
+      compare(a, b);
+    for (const { id, group } of picks) {
+      const at = session.results.findIndex((r) => r.id === id);
+      const map = session.maps.get(id);
+      const row = session.results[at] ?? {
+        ...session.shows.get(id),
+        map,
+        busy: map.busy,
+        room: roomScore(session.shows.get(id)).value,
+        groups: [],
+        agent: true,
+      };
+      const next = {
+        ...row,
+        blocks: undefined,
+        ...group,
+        groups: [group, ...row.groups.filter((g) => g !== group)],
+      };
+      if (at < 0) session.results.push(next);
+      else session.results[at] = next;
+    }
+    session.results.sort(session.compare);
+  }
   const tools = createTools({
     read,
+    filters: seed,
     today,
     brand,
     listings: (draft, signal) => listings(listingQuery(draft), signal),
@@ -237,25 +271,47 @@ export function createAgent({
   });
   async function converse({ text, history, displayed, api, signal, onStep }) {
     const previous = structuredClone(read());
+    tools.begin();
     const turn = await runTurn({
       request: async (body, s) => (await api("assistant", body, s)).json(),
       opening: opening({ context: context(displayed).data, history, text }),
       tools: tools.tools,
       signal,
       onStep,
+      verify: tools.verify,
     });
     if (session && JSON.stringify(previous) !== JSON.stringify(session.p)) {
       initial ??= previous;
       turn.previous = previous;
     }
-    // Show the exact option Claude chose, from the latest checked results.
-    turn.matches = [];
-    for (const k of new Set(turn.picks)) {
-      const option = tools.option(k);
-      const row = option && rows().find((r) => r.id === option.id);
-      if (row && turn.matches.length < 3)
-        turn.matches.push({ ...row, ...option.group, picked: option.group });
+    // Show the exact seats Claude chose, from maps that are still loaded.
+    const chosen = new Map();
+    for (const pick of turn.picks) {
+      const option = tools.option(pick);
+      if (
+        option &&
+        !chosen.has(option.id) &&
+        chosen.size < 3 &&
+        session?.shows?.has(option.id) &&
+        session.maps.get(option.id)?.layout
+      )
+        chosen.set(option.id, option);
     }
+    const picks = [...chosen.values()];
+    if (picks.length) {
+      feature(picks);
+      paint(session, report().text, false);
+      turn.matches = picks.map((option) => ({
+        ...session.results.find((r) => r.id === option.id),
+        picked: option.group,
+      }));
+    } else
+      // A card from the manual search, before any chat search has run.
+      turn.matches = turn.picks.flatMap((pick) => {
+        const option = tools.option(pick);
+        const row = option && rows().find((r) => r.id === option.id);
+        return row ? [{ ...row, ...option.group, picked: option.group }] : [];
+      });
     if (session) turn.report = report().text;
     return turn;
   }

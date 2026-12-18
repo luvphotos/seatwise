@@ -240,7 +240,7 @@ export function investigator(draft, catalog, brand) {
   const preferred = geo.find((g) => g.dir === "prefer");
   const rows = catalog.filter(
     (s) =>
-      s.movieTitle === p.movie &&
+      (p.movies ?? [p.movie]).includes(s.movieTitle) &&
       (!p.brands.length || p.brands.includes(brand(s))) &&
       (!p.theaters.length || p.theaters.includes(s.name)) &&
       geo.every((g) => g.test(s)) &&
@@ -331,7 +331,7 @@ export function investigator(draft, catalog, brand) {
     evaluate,
     compare,
     description: [
-      p.movie,
+      (p.movies ?? [p.movie]).join(", "),
       p.start === p.end ? p.start : p.start + " – " + p.end,
       p.areas.join(", ") || p.zip,
       p.strictTime && p.earliest ? "From " + p.earliest : "",
