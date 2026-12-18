@@ -46,12 +46,13 @@ Never print, log or commit a token or API key. The Anthropic key is the Worker s
 Updated 2026-12-18. Replace this section when it changes. Git keeps the history.
 
 - **Themes:** The Theme button opens 12 palettes with light, dark and system modes. Format badges, scores and actions have distinct colors.
-- **Live:** `e0c56a9` from `claude/magical-fermi-v64onl`, Worker version `6ca9bf43-de1a-4faf-b497-ab65d8f98165`.
+- **Live:** `7bd461e`, Worker version `18da53bd-2b92-4b2a-864b-760521432eaa`. It is the theme update plus a clearer message when the connection drops during a Quick search reply.
 - **Verified:** All 114 tests passed. The live site showed 12 palettes, retained Lagoon in light mode after reload, displayed format badges and answered a Quick search question about center seats.
 - **Not tested live:** asking for open captions, and a split group that has a match (the one tried, five people in IMAX, was sold out).
-- **To roll back:** `47ad627f-73eb-478c-8cda-9b2d609fadda` (`c631843`) is the version before the theme update. Ask the owner first.
-- **Active branch:** `claude/magical-fermi-v64onl`. Not merged into `main` yet, so `main` is behind the live site.
+- **To roll back:** `6ca9bf43-de1a-4faf-b497-ab65d8f98165` (`e0c56a9`) is the version before this one. Ask the owner first.
+- **Branches:** `claude/magical-fermi-v64onl` was merged into `main` on 2026-12-18, so `main` matches the live site.
 - **Keep every tool field required** in `worker/assistant.ts`. When the dates were optional, Claude kept leaving them out and repeated the same search.
 - **Quick search replies verified with the real model:** two Dolby Cinema seats near Dix Hills, center, after 12 PM, Saturday or Sunday, gave two Dune picks in 12 s, and the reply streamed in. Anthropic accepts `eager_input_streaming` with `strict`.
 - **Two agents deployed `c631843` about a second apart**, so `2a980572-549c-45ce-9a58-8210733fcc5a` is the same code. Before deploying, check that `HEAD` is the commit you mean to ship and that nobody else is working on the branch.
-- **Next:** ask the owner about merging into `main`. Broad requests can take over 20 seconds, so speed is the next thing to improve.
+- **Seen once:** a live Quick search reply ended with a stray quotation mark. Look into it if it comes back.
+- **Next:** broad requests can take over 20 seconds, so speed is the next thing to improve.
