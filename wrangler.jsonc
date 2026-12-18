@@ -1,0 +1,21 @@
+{
+  "name": "movieseats-private",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-09-01",
+  "dev": { "host": "localhost" },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "movieseats.app", "custom_domain": true },
+    { "pattern": "www.movieseats.app", "custom_domain": true }
+  ],
+  "build": { "command": "node worker/build.mjs", "watch_dir": "web" },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+  },
+  "durable_objects": { "bindings": [{ "name": "AI_BUDGET", "class_name": "AiBudget" }] },
+  "migrations": [{ "tag": "ai-v1", "new_sqlite_classes": ["AiBudget"] }],
+  "observability": { "enabled": false },
+}

@@ -1,13 +1,54 @@
-import { formatGroups, matchesFormats, popular } from "./formats.mjs";
+import { initPickers, syncPickers } from "./pickers.js";
+import {
+  experienceAllowed,
+  attributes,
+  categories,
+  missing,
+  partition,
+  rules,
+  summary,
+} from "./experience.mjs?v=3";
+import { pickExperience } from "./experience-picker.js";
+import { matchesFormats } from "./formats.mjs";
 import {
   initFilters,
   showSection,
   syncSchedule,
   markAdvanced,
-} from "./filters.js";
+} from "./filters.js?v=2";
 import { inWindow, preferredLabels } from "./priorities.mjs";
-import { prepare, rank, roomScore } from "./ranking.mjs";
-import { draw, seatColors } from "./maps.js";
+import { centerCell, prepare, rank, roomScore } from "./ranking.mjs?v=5";
+import { pickGroups, groupSummary } from "./group-picker.js";
+import { createAgent } from "./agent-session.js";
+import { openChat } from "./chat.js";
+
+import {
+  arrangements,
+  groupLabel,
+  placementName,
+  flexible,
+  flexibility,
+} from "./grouping.mjs";
+import { draw, seatColors, bands, qualityBand } from "./maps.js?v=5";
+import { drawKey, takenSymbol } from "./seat-icons.mjs";
+import {
+  defaultDepth,
+  openAuditoriums,
+  scoreSeats,
+} from "./auditoriums.mjs?v=2";
+import { loadMaps } from "./live-map.mjs";
+import { areaNames, areaLabel } from "./areas.mjs";
+import { pickAreas } from "./area-picker.js";
+import {
+  stored,
+  save,
+  schedule,
+  savedZone,
+  movieSettings,
+  strings,
+} from "./settings.mjs";
+const hosted = document.documentElement.dataset.hosted === "true";
+const auditoriums = openAuditoriums();
 const $ = (id) => document.getElementById(id),
   all = (s) => [...document.querySelectorAll(s)];
 const icon = (name, size = 17) =>
@@ -29,7 +70,9 @@ function showThemeIcon() {
 showThemeIcon();
 theme.onchange = () => {
   document.documentElement.dataset.theme = theme.value;
-  localStorage.setItem("theme", theme.value);
+  try {
+    localStorage.setItem("theme", theme.value);
+  } catch {}
   showThemeIcon();
 };
 const esc = (s) =>
@@ -49,9 +92,9 @@ const day = (d) =>
     day: "numeric",
   });
 const today = new Date().toLocaleDateString("sv-SE");
-const stored = (k, d) =>
-  JSON.parse(localStorage.getItem(k) ?? JSON.stringify(d));
-const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const settingsKey = "movieseats.search.v1";
+let savedSearch = stored(settingsKey, {});
+const display = stored("movieseats.display.v1", {});
 const button = (id, label, svg, active = false) =>
   '<button type="button" class="icon ' +
   (active ? "active" : "") +
@@ -71,6 +114,7 @@ const weights = [
   "Distance",
   "Preferences",
 ];
+const phone = matchMedia("(max-width: 780px)");
 const views = ["Grid", "List", "Table", "Calendar", "Compare"];
 const checks = {
   access: "Exclude wheelchair & companion seats",
@@ -112,14 +156,20 @@ $("views").innerHTML = views
     ),
   )
   .join("");
+for (const b of all("#views button")) {
+  const label = document.createElement("span");
+  label.className = "mobile";
+  label.textContent = b.dataset.action;
+  b.append(label);
+}
 let catalog = [],
   zone = "anywhere",
   cells = Array(192).fill(0),
   view = stored("view", "Grid"),
-  heat = false,
+  heat = display.heat === true,
   page = 1,
   onlySaved = false;
-if (view === "Compare") view = "Grid";
+if (!views.includes(view) || view === "Compare") view = "Grid";
 let results = [],
   candidates = [],
   maps = new Map(),
@@ -131,7 +181,7 @@ let results = [],
   message = "",
   busy = false,
   place = "",
-  pending = false;
+  pending = null;
 const bookmarks = stored("bookmarks", {}),
   favorites = new Set(Object.keys(bookmarks)),
   compare = new Set(),
@@ -139,10 +189,11 @@ const bookmarks = stored("bookmarks", {}),
   pins = new Set();
 $("savedCount").textContent = favorites.size;
 $("cols").value = stored("cols", 3);
-$("zip").value = stored("zip", "10001");
-$("radius").value = stored("radius", "5");
+$("zip").value = savedSearch.zip ?? stored("zip", "10001");
+if (!$("zip").validity.valid) $("zip").value = "10001";
+$("radius").value = savedSearch.radius ?? stored("radius", "5");
 if (!$("radius").value) $("radius").value = "5";
-$("start").min = $("end").min = $("start").value = $("end").value = today;
+$("start").min = $("end").min = today;
 const brand = (s) =>
   s.name.match(
     /^(AMC|Regal|Cinemark|Alamo Drafthouse|Showcase|Harkins|Marcus|B&B|Landmark)\b/i,
@@ -153,42 +204,85 @@ function chipButtons(values) {
     .map((v) => '<button type="button">' + esc(v) + "</button>")
     .join("");
 }
-function toggleChips(id) {
-  $(id).onclick = (e) => {
-    if (e.target.tagName === "BUTTON") {
-      e.target.classList.toggle("active");
-      labels();
-      if (id === "formats") applyFormats();
-    }
-  };
+let preferredFormats = strings(savedSearch.preferredFormats).filter((t) =>
+    Object.values(categories).flat().includes(t),
+  ),
+  picks = [],
+  excluded = strings(savedSearch.excluded).filter((t) =>
+    Object.values(categories).some((tags) => tags.includes(t)),
+  ),
+  backup = { visible: false, pool: [] };
+function venueFilter() {
+  const chains = selected("brands"),
+    locations = all("#theaters :checked").map((t) => t.value);
+  return (s) =>
+    (!chains.length || chains.includes(brand(s))) &&
+    (!locations.length || locations.includes(s.name));
 }
-toggleChips("brands");
-toggleChips("formats");
-$("moreFormats").onclick = () => {
-  const expanded = $("formats").classList.toggle("expanded");
-  $("moreFormats").setAttribute("aria-expanded", expanded);
-  $("moreFormats").textContent = expanded ? "Fewer formats" : "More formats";
-};
+function movieRows() {
+  const title = $("movie").value;
+  return catalog.filter((s) => s.movieTitle === title);
+}
+function timeFits(s) {
+  return (
+    !$("strictTime").checked ||
+    inWindow(s.time, $("earliest").value, $("latest").value)
+  );
+}
+function scopedRows() {
+  return movieRows().filter(venueFilter()).filter(timeFits);
+}
 function labels() {
+  const chains = selected("brands");
+  const allowed = new Set(
+    movieRows()
+      .filter((s) => !chains.length || chains.includes(brand(s)))
+      .map((s) => s.name),
+  );
+  for (const input of all("#theaters input")) {
+    const excluded = !allowed.has(input.value);
+    input.parentElement.dataset.excluded = String(excluded);
+    if (excluded) input.checked = false;
+  }
   const t = all("#theaters :checked").length;
   $("pickTheater").textContent = t
     ? t + (t === 1 ? " location selected" : " locations selected")
     : "Choose locations";
-  $("clearFormats").hidden = !selected("formats").length;
-  all("#brands button,#formats button").forEach((b) =>
+  all("#brands button").forEach((b) =>
     b.setAttribute("aria-pressed", b.classList.contains("active")),
   );
+  const venues = movieRows().filter(venueFilter());
+  // A strict time window may have no matches. Keep the requested experience
+  // so we can still look for it just outside that window.
+  if (venues.length)
+    picks = picks.filter((t) => venues.some((s) => attributes(s).has(t)));
+  const rows = venues.filter(timeFits);
+  const groups = rules(picks);
+  const count = rows.filter(
+    (s) => experienceAllowed(s, excluded) && !missing(s, groups).length,
+  ).length;
+  $("experienceSummary").textContent =
+    summary(picks, excluded) || "All experiences";
+  $("experienceCount").textContent =
+    count + " matching showtime" + (count === 1 ? "" : "s");
 }
-$("clearFormats").onclick = () => {
-  all("#formats .active").forEach((b) => b.classList.remove("active"));
-  labels();
-  applyFormats();
+$("brands").onclick = (e) => {
+  if (e.target.tagName !== "BUTTON") return;
+  e.target.classList.toggle("active");
+  updatePriority();
 };
-$("includeBackups").onchange = applyFormats;
+$("experience").onclick = () => {
+  pickExperience(scopedRows(), { picks, excluded }, modal, icon, (draft) => {
+    ({ picks, excluded } = draft);
+    applyFormats();
+  });
+};
+$("strictTime").onchange = reprioritize;
 let formatTimer;
 function applyFormats() {
   clearTimeout(formatTimer);
   reprioritize();
+  rememberFilters();
   formatTimer = setTimeout(() => {
     if (listingKey === key() && $("filters").checkValidity())
       search(false, false, true);
@@ -199,6 +293,8 @@ function priorityOrder(a, b) {
   return preferenceHits.get(b.id).length - preferenceHits.get(a.id).length;
 }
 function priorityTag(show) {
+  if (show.reasons?.length)
+    return '<div class="tradeoff">' + esc(show.reasons.join(" · ")) + "</div>";
   const labels = preferenceHits.get(show.id);
   if (!labels?.length) return "";
   return (
@@ -211,38 +307,45 @@ function priorityTag(show) {
 }
 
 function updatePriority() {
+  syncPickers();
   const options = {
     date: $("preferredDate").value,
     start: $("earliest").value,
     end: $("latest").value,
-    formats: selected("formats"),
+    formats: [],
   };
   const hasTime = Boolean(options.start || options.end);
   const invalid = options.end && options.start > options.end;
   $("latest").setCustomValidity(
     invalid ? "Choose an end time after the start time." : "",
   );
+  preferredFormats = preferredFormats.filter((t) => !excluded.includes(t));
+  $("clearPreferredFormats").hidden = !preferredFormats.length;
+  $("clearPreferredFormats").textContent =
+    "Prefer " + preferredFormats.join(" or ") + " ×";
   const total =
     Number(Boolean(options.date)) +
     Number(hasTime) +
-    Number(options.formats.length > 0);
-  for (const [id, enabled] of [
-    ["strictTime", hasTime],
-    ["includeBackups", options.formats.length > 0],
-  ]) {
-    $(id).parentElement.hidden = !enabled;
-    if (!enabled) $(id).checked = false;
-  }
+    Number(!!preferredFormats.length);
+  $("strictTime").parentElement.hidden = !hasTime;
+  if (!hasTime) $("strictTime").checked = false;
+  labels();
   document
     .querySelector('[aria-controls="priorities"]')
     .classList.toggle(
       "hasChoices",
-      Boolean(total) || $("start").value !== today || $("end").value !== today,
+      Boolean(total || picks.length || excluded.length) ||
+        $("start").value !== today ||
+        $("end").value !== today,
     );
-  $("clearPriority").hidden = !total;
+  $("clearPriority").hidden = !total && !picks.length && !excluded.length;
   preferenceHits.clear();
-  for (const show of candidates)
-    preferenceHits.set(show.id, preferredLabels(show, options));
+  for (const show of candidates) {
+    const tags = preferredLabels(show, options);
+    const hit = preferredFormats.find((t) => attributes(show).has(t));
+    if (hit) tags.push(hit);
+    preferenceHits.set(show.id, tags);
+  }
   const full = candidates.filter(
     (s) => preferenceHits.get(s.id).length === total,
   ).length;
@@ -254,8 +357,8 @@ function updatePriority() {
         ? full +
           " of " +
           candidates.length +
-          " current showtimes fit all priorities before seat checks."
-        : "No current showtimes fit every priority. Try different dates or adjust your filters.";
+          " current showtimes match your preferences before seat checks."
+        : "No current showtimes match every preference.";
   page = 1;
 }
 function reprioritize() {
@@ -276,14 +379,16 @@ $("preferredDate").onchange = () => {
   reprioritize();
 };
 for (const id of ["earliest", "latest"]) $(id).oninput = reprioritize;
+$("clearPreferredFormats").onclick = () => {
+  preferredFormats = [];
+  applyFormats();
+};
 function clearPriority() {
+  preferredFormats = [];
   $("preferredDate").value = $("earliest").value = $("latest").value = "";
-  $("strictTime").checked = $("includeBackups").checked = false;
-  for (const b of all("#formats button.active")) {
-    b.classList.remove("active");
-    b.setAttribute("aria-pressed", "false");
-  }
-  $("clearFormats").hidden = true;
+  $("strictTime").checked = false;
+  picks = [];
+  excluded = [];
   reprioritize();
 }
 $("clearPriority").onclick = () => {
@@ -292,33 +397,9 @@ $("clearPriority").onclick = () => {
 };
 updatePriority();
 function choices() {
+  syncPickers();
   const rows = catalog.filter((s) => s.movieTitle === $("movie").value);
   $("brands").innerHTML = chipButtons(unique(rows.map(brand)));
-  const groups = formatGroups(rows);
-  const offered = groups.flatMap(([, tags]) => tags);
-  const missing = popular.filter((tag) => !offered.includes(tag));
-  $("missingFormats").textContent =
-    missing.length && rows.length
-      ? "Not listed within " +
-        $("radius").value +
-        " mi for these dates: " +
-        missing.join(", ") +
-        "."
-      : "";
-  $("moreFormats").hidden = groups.length < 2;
-  $("formats").innerHTML = groups
-    .map(
-      ([name, tags]) =>
-        '<div role="group" aria-label="' +
-        name +
-        '"><small>' +
-        name +
-        '</small><div class="chips">' +
-        chipButtons(tags) +
-        "</div></div>",
-    )
-    .join("");
-
   $("theaters").innerHTML = unique(rows.map((s) => s.name))
     .sort()
     .map(
@@ -333,14 +414,69 @@ function choices() {
   labels();
   updatePriority();
 }
-$("theaters").onchange = labels;
+$("theaters").onchange = updatePriority;
 $("movie").onchange = choices;
+let areas = [];
+const initialAreas = strings(savedSearch.areas ?? stored("nyAreas", [])).filter(
+  (n) => areaNames.includes(n),
+);
+let lastAreas = initialAreas.length
+  ? initialAreas
+  : strings(savedSearch.lastAreas).filter((n) => areaNames.includes(n));
+function locationMode(names) {
+  areas = names;
+  const byArea = areas.length > 0;
+  if (byArea) lastAreas = areas;
+  for (const [id, active] of [
+    ["zipMode", !byArea],
+    ["areaMode", byArea],
+  ]) {
+    $(id).classList.toggle("active", active);
+    $(id).setAttribute("aria-pressed", active);
+  }
+  $("zipFields").hidden = $("zip").disabled = $("radius").disabled = byArea;
+  $("editAreas").hidden = !byArea;
+  $("editAreas").firstElementChild.textContent = areaLabel(areas);
+  $("editAreas").title = areas.join(", ");
+  $("editAreas").setAttribute(
+    "aria-label",
+    "Change areas, " + areas.join(", "),
+  );
+  $("w3").closest("label").hidden = $("w3").disabled = byArea;
+  $("sort").querySelector('[value="miles"]').hidden = byArea;
+  if (byArea && $("sort").value === "miles") $("sort").value = "score";
+  syncPickers();
+}
+function changeLocation(names) {
+  locationMode(names);
+  rememberFilters();
+  if (!$("zip").checkValidity()) {
+    $("zip").focus();
+    return;
+  }
+  search(false, false, true);
+}
+$("zipMode").onclick = () => {
+  if (areas.length) changeLocation([]);
+};
+$("editAreas").onclick = $("areaMode").onclick = () =>
+  pickAreas(lastAreas, modal, icon, changeLocation);
+const listingQuery = ({ areas, zip, radius, start, end }) =>
+  new URLSearchParams({
+    ...(areas.length
+      ? { areas: areas.join(","), ...(!hosted ? { local: "1" } : {}) }
+      : { zip, radius }),
+    start,
+    end,
+  }).toString();
 const key = () =>
-  new URLSearchParams(
-    Object.fromEntries(
-      ["zip", "radius", "start", "end"].map((k) => [k, $(k).value]),
-    ),
-  ).toString();
+  listingQuery({
+    areas,
+    zip: $("zip").value,
+    radius: $("radius").value,
+    start: $("start").value,
+    end: $("end").value,
+  });
 async function api(path, body, signal) {
   const res = await fetch("/api/" + path, {
     signal,
@@ -358,71 +494,106 @@ async function api(path, body, signal) {
   }
   return res;
 }
+let cancelListing;
+function loadDays(key) {
+  cancelListing?.();
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL("./search-worker.mjs", import.meta.url), {
+      type: "module",
+    });
+    const stop = () => {
+      worker.terminate();
+      cancelListing = null;
+    };
+    cancelListing = () => {
+      stop();
+      reject(new DOMException("Search changed", "AbortError"));
+    };
+    worker.onmessage = ({ data }) => {
+      stop();
+      if (data.error) reject(Error(data.error));
+      else resolve(data);
+    };
+    worker.onerror = () => {
+      stop();
+      reject(Error("Could not load listings. Please retry."));
+    };
+    worker.postMessage(key);
+  });
+}
+function populateMovies() {
+  const movies = unique(catalog.map((s) => s.movieTitle)).sort();
+  $("movie").innerHTML =
+    movies.map((m) => option(title(m), m)).join("") ||
+    option("No movies nearby", "");
+  return movies;
+}
 let loading,
   listingTime = 0;
 async function listings(initial = false) {
   const k = key();
-  if (k === listingKey && Date.now() - listingTime < 300000) return;
+  if (!loading && k === listingKey && Date.now() - listingTime < 300000) return;
   if (loading?.key === k) return loading.task;
-  const old = $("movie").value;
-  const previous = {
-    brands: selected("brands"),
-    formats: selected("formats"),
-    includeBackups: $("includeBackups").checked,
-    theaters: all("#theaters :checked").map((t) => t.value),
-  };
+  $("filterError").textContent = "";
   $("go").disabled = true;
-  $("missingFormats").textContent = "";
+  $("experience").disabled = true;
   $("movie").innerHTML = option("Loading movies…", "");
+  syncPickers();
   const task = (async () => {
     try {
-      const data = await (await api("shows?" + k)).json();
+      if (!hosted && !areas.length) cancelListing?.();
+      const data =
+        hosted || areas.length
+          ? await loadDays(k)
+          : await (await api("shows?" + k)).json();
       if (k !== key()) return;
       catalog = data.shows;
       place = data.place;
       listingKey = k;
       listingTime = Date.now();
-      $("quick").dataset.ready = data.ai ? "yes" : "no";
-      const movies = unique(catalog.map((s) => s.movieTitle)).sort();
-      $("movie").innerHTML =
-        movies.map((m) => option(title(m), m)).join("") ||
-        option("No movies nearby", "");
+      // Reset or a preference edit can happen while the listings are in flight.
+      const previous = currentMovie();
+      const movies = populateMovies();
       const counts = new Map();
       for (const s of catalog)
         counts.set(s.movieTitle, (counts.get(s.movieTitle) || 0) + 1);
       const popular = [...movies].sort((a, b) => counts.get(b) - counts.get(a));
       const pick = [
-        old,
-        stored("movie", ""),
+        previous.movie,
         popular.find((m) => counts.get(m) <= 60 && counts.get(m) >= 8),
         popular[0],
       ].find((m) => movies.includes(m));
       if (pick) $("movie").value = pick;
       choices();
-      if (pick && pick === old) {
-        for (const id of ["brands", "formats"])
-          for (const b of all("#" + id + " button"))
-            b.classList.toggle("active", previous[id].includes(b.textContent));
+      if (pick) {
+        const restored = movieSettings(previous, pick);
+        for (const b of all("#brands button"))
+          b.classList.toggle("active", restored.brands.includes(b.textContent));
         for (const t of all("#theaters input"))
-          t.checked = previous.theaters.includes(t.value);
-        $("includeBackups").checked = previous.includeBackups;
-        labels();
+          t.checked = restored.theaters.includes(t.value);
+        picks = restored.picks;
         updatePriority();
+        rememberFilters();
       }
       if (!movies.length)
         throw Error(
-          "No showtimes found. Try a wider radius or different dates.",
+          areas.length
+            ? "No showtimes found. Try other areas or dates."
+            : "No showtimes found. Try a wider radius or different dates.",
         );
     } catch (e) {
       if (k === key()) {
         listingKey = "";
         $("movie").innerHTML = option("Retry listings", "retry");
+        $("filterError").textContent = e.message;
         $("progress").textContent = e.message;
         throw e;
       }
     } finally {
       if (loading?.key === k) {
         loading = null;
+        syncPickers();
+        $("experience").disabled = false;
         $("go").disabled = false;
       }
     }
@@ -432,7 +603,6 @@ async function listings(initial = false) {
 }
 for (const id of ["zip", "radius", "start", "end"])
   $(id).onchange = () => {
-    if (id === "radius") save("radius", $("radius").value);
     if ($("end").value < $("start").value) $("end").value = $("start").value;
     if ($("zip").checkValidity() && $("start").value && $("end").value)
       listings().catch(() => {});
@@ -448,6 +618,7 @@ $("locate").onclick = () =>
             )
           ).json()
         ).zip;
+        rememberFilters();
         await listings();
       } catch (e) {
         alert(e.message);
@@ -455,27 +626,80 @@ $("locate").onclick = () =>
     },
     () => alert("Location unavailable. Enter a ZIP code instead."),
   );
+const positions = {
+  anywhere: ["Anywhere", "Consider seats throughout the theater."],
+  center: [
+    "Center",
+    "Every seat in your group must be inside the highlighted center area. You can view alternatives if none fit.",
+  ],
+  nearby: [
+    "Near center",
+    "Widen the center area by one grid step in each direction. The front rows still stay out.",
+  ],
+  back: ["Back", "Favor the rear rows."],
+  aisle: ["Aisle", "Favor groups with a seat next to an aisle."],
+  custom: [
+    "Custom",
+    "Draw where your group can sit. Blank areas are excluded unless you only mark seats to avoid.",
+  ],
+};
+function presetCell(key, i) {
+  const x = i % 16,
+    y = Math.floor(i / 16);
+  if (key === "center" || key === "nearby")
+    return centerCell(i, key === "nearby" ? 1 : 0);
+  if (key === "back") return y >= 8;
+  if (key === "aisle") return x === 0 || x === 15;
+  return true;
+}
 function setZone(z) {
   zone = z;
-  all("#zones button").forEach((b) =>
-    b.classList.toggle("active", b.dataset.zone === z),
-  );
-  $("draw").textContent = z === "custom" ? "Edit custom zones" : "Draw zones";
+  $("zoneName").textContent = z === "custom" ? "Custom zones" : positions[z][0];
+  $("zoneMini").innerHTML = cells
+    .map(
+      (v, i) =>
+        `<i data-v="${z === "custom" ? v : Number(presetCell(z, i))}"></i>`,
+    )
+    .join("");
 }
-$("zones").onclick = (e) => {
-  if (e.target.dataset.zone) setZone(e.target.dataset.zone);
-};
-$("minus").onclick = () =>
-  ($("party").value = Math.max(1, +$("party").value - 1));
-$("plus").onclick = () =>
-  ($("party").value = Math.min(12, +$("party").value + 1));
+setZone(zone);
+let flex = flexibility(savedSearch.flex);
+function partySize(n) {
+  const party = Math.max(1, Math.min(12, n));
+  $("party").value = party;
+  flex.minBlock = Math.min(flex.minBlock, Math.max(1, Math.floor(party / 2)));
+  const summary = groupSummary(flex, party);
+  const count = Object.keys(arrangements).filter((k) => flex[k]).length;
+  $("arrangement").textContent =
+    (flexible(flex, party)
+      ? flex.separate
+        ? "Separate seats OK"
+        : count + " extra layout" + (count === 1 ? "" : "s")
+      : summary) + " ›";
+  $("groupButton").title = summary;
+  $("minus").disabled = party === 1;
+  $("plus").disabled = party === 12;
+}
+$("minus").onclick = () => partySize(+$("party").value - 1);
+$("plus").onclick = () => partySize(+$("party").value + 1);
+$("party").onclick = $("groupButton").onclick = () =>
+  pickGroups(+$("party").value, flex, modal, icon, (n, f) => {
+    flex = f;
+    partySize(n);
+    rememberFilters();
+    if ($("filters").reportValidity()) search(false, false, true);
+  });
 $("crowd").oninput = () => ($("crowdValue").value = $("crowd").value + "%");
 function preferences() {
   return {
     zone,
+    flex: { ...flex },
     cells: [...cells],
     recline: $("recline").value,
-    weights: weights.map((_, i) => +$("w" + i).value),
+    byArea: !!areas.length,
+    weights: weights.map((_, i) =>
+      areas.length && i === 3 ? 0 : +$("w" + i).value,
+    ),
     ...Object.fromEntries(
       ["radius", "party", "skip", "crowd", "minRoom", "minSeat"].map((k) => [
         k,
@@ -486,28 +710,17 @@ function preferences() {
   };
 }
 function matches() {
-  const brands = selected("brands"),
-    formats = prefs.formats,
-    theaters = all("#theaters :checked").map((t) => t.value);
-  const fits = (items, x) => !items.length || items.includes(x);
-  return catalog
-    .filter(
-      (s) =>
-        s.movieTitle === $("movie").value &&
-        fits(brands, brand(s)) &&
-        (prefs.includeBackups || matchesFormats(s, formats)) &&
-        fits(theaters, s.name) &&
-        (!$("strictTime").checked ||
-          inWindow(s.time, $("earliest").value, $("latest").value)) &&
-        (!prefs.heated || /heated/i.test(s.amenities)) &&
-        (prefs.recline !== "require" || roomScore(s).recliner),
-    )
-    .sort(
-      (a, b) =>
-        a.date.localeCompare(b.date) ||
-        a.time.localeCompare(b.time) ||
-        a.miles - b.miles,
-    );
+  const strict = $("strictTime").checked;
+  return partition(
+    movieRows().filter((s) => !prefs.heated || /heated/i.test(s.amenities)),
+    {
+      venue: venueFilter(),
+      picks: prefs.formats,
+      excluded: prefs.excluded,
+      from: strict ? $("earliest").value : "",
+      to: strict ? $("latest").value : "",
+    },
+  );
 }
 function banner() {
   const s = activeShow;
@@ -516,21 +729,28 @@ function banner() {
     (s?.poster ? '<img alt="" src="' + esc(s.poster) + '">' : "") +
     '<div><div class="eyebrow">' +
     esc(place) +
-    " &nbsp; / &nbsp; " +
-    prefs.radius +
-    " miles</div><h1>" +
+    (prefs.byArea
+      ? ""
+      : ' <span class="radiusLabel">· &nbsp;' + prefs.radius + " mi</span>") +
+    "</div><h1>" +
     esc(title(s?.movieTitle || "Choose a movie")) +
-    '</h1><div class="meta">' +
+    '</h1><div class="meta"><span>' +
     icon("calendar-days", 15) +
     day($("start").value) +
     ($("end").value !== $("start").value ? " – " + day($("end").value) : "") +
-    " &nbsp; · &nbsp; " +
+    "</span><span>" +
     icon("armchair", 16) +
     prefs.party +
     " seat" +
-    (prefs.party > 1 ? "s together" : "") +
-    " &nbsp; · &nbsp; " +
-    esc(s?.runtime) +
+    (prefs.party > 1
+      ? flexible(prefs.flex, prefs.party)
+        ? "s · flexible"
+        : "s together"
+      : "") +
+    "</span>" +
+    (s?.runtime
+      ? "<span>" + icon("clock-3", 15) + esc(s.runtime) + "</span>"
+      : "") +
     "</div></div></div>";
 }
 async function search(refresh = false, initial = false, keepPanel = false) {
@@ -538,9 +758,21 @@ async function search(refresh = false, initial = false, keepPanel = false) {
   const seq = ++sequence;
   busy = false;
   request?.abort();
+  clearTimeout(pending);
+  pending = null;
+  backup.controller?.abort();
+  $("alternatives").hidden = true;
   $("progress").textContent = "Finding nearby showtimes…";
   try {
-    if (initial) {
+    if (initial || key() !== listingKey) {
+      activeShow = null;
+      candidates = [];
+      results = [];
+      compare.clear();
+      $("compareNow").hidden = true;
+      for (const canvas of all("#results canvas")) observer.unobserve(canvas);
+      $("movieInfo").replaceChildren();
+      $("more").replaceChildren();
       $("results").innerHTML =
         '<div class="grid skeleton"><div></div><div></div><div></div></div>';
     }
@@ -548,16 +780,27 @@ async function search(refresh = false, initial = false, keepPanel = false) {
     if (seq !== sequence || key() !== listingKey) return;
     if ($("latest").value && $("earliest").value > $("latest").value)
       throw Error("The start time must be before the end time.");
+    labels();
     prefs = preferences();
-    prefs.formats = selected("formats");
-    prefs.includeBackups = $("includeBackups").checked;
-    candidates = matches();
+    prefs.formats = [...picks];
+    prefs.excluded = [...excluded];
+    const pool = matches();
+    candidates = pool.exact;
+    backup = {
+      pool: pool.alternatives,
+      maps: new Map(),
+      visible: false,
+      original: null,
+    };
+
+    backup.looser = { ...prefs, crowd: Math.min(100, prefs.crowd + 15) };
     updatePriority();
     activeShow = catalog.find((s) => s.movieTitle === $("movie").value);
-    save("zip", $("zip").value);
-    save("radius", $("radius").value);
-    save("movie", $("movie").value);
-    if (!keepPanel) document.body.classList.remove("opened");
+    rememberFilters();
+    if (!keepPanel && !initial && $("phoneFilters").open) {
+      $("phoneFilters").close();
+      scrollTo(0, 0);
+    }
     onlySaved = false;
     page = 1;
     hidden.clear();
@@ -576,12 +819,204 @@ async function search(refresh = false, initial = false, keepPanel = false) {
     banner();
     await load(refresh, initial ? 18 : Math.min(60, Math.max(36, old.size)));
   } catch (e) {
+    if (seq !== sequence) return;
     $("progress").textContent = e.message;
-    if (!activeShow)
+    if (!activeShow) {
+      const empty = e.message.startsWith("No showtimes found");
       $("results").innerHTML =
-        '<div class="empty"><h2>Couldn’t load listings</h2><p>Check your location and dates, then try again.</p><button id="retry">Retry</button></div>';
+        '<div class="empty"><h2>' +
+        (empty ? "No showtimes found" : "Couldn’t load listings") +
+        "</h2><p>" +
+        esc(empty ? e.message.replace("No showtimes found. ", "") : e.message) +
+        '</p><button id="retry">Retry</button></div>';
+    }
   }
 }
+async function fetchMaps(ids, refresh, signal, target, seq) {
+  const batch = new Map(
+    (target === maps ? candidates : backup.pool).map((show) => [show.id, show]),
+  );
+  function receive(m) {
+    if (seq !== sequence || signal.aborted || !batch.has(m.id)) return;
+    if (m.layout) {
+      prepare(m);
+      auditoriums.apply(batch.get(m.id), m);
+    }
+    target.set(m.id, m);
+    if (target === maps && !pending) {
+      pending = setTimeout(
+        () => {
+          pending = null;
+          if (target === maps && seq === sequence) render(true);
+        },
+        target.size === 1 ? 16 : 150,
+      );
+    }
+  }
+  if (hosted) {
+    await auditoriums.ready;
+    return loadMaps(ids, refresh, signal, receive);
+  }
+  const [response] = await Promise.all([
+    api("maps", { ids, refresh }, signal),
+    auditoriums.ready,
+  ]);
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done || seq !== sequence) break;
+    buffer += value;
+    const lines = buffer.split("\n");
+    buffer = lines.pop();
+    for (const line of lines) receive(JSON.parse(line));
+  }
+}
+// Keep the exact search separate, including its cached seat maps and hard seat rules.
+function nextBest(show, map) {
+  if (!map?.layout) return;
+  const result = rank(show, map, backup.looser);
+  if (!result) return;
+  const reasons = [...(show.reasons || [])];
+  if (result.outsideCenter) reasons.unshift("Outside the center area");
+  if (map.busy > backup.originalPrefs.crowd)
+    reasons.push(Math.ceil(map.busy) + "% unavailable");
+  return reasons.length ? { ...result, reasons } : undefined;
+}
+function weakResults() {
+  return !results.some((r) => r.seat >= 80);
+}
+async function prepareAlternatives() {
+  const state = backup;
+  if (!weakResults() || state.visible) return;
+  // A later batch may have found center seats while other maps were loading.
+  state.controller?.abort();
+  state.loading = false;
+  state.originalPrefs = prefs;
+  const allowOffCenter = prefs.zone === "center" && !results.length;
+  const floor = allowOffCenter
+    ? 0
+    : Math.max(70, ...results.map((r) => r.seat + 1));
+  state.looser = {
+    ...state.looser,
+    allowOffCenter,
+    minSeat: Math.max(floor, prefs.minSeat),
+  };
+  // Reuse the maps already checked for this movie and showing. Keep the
+  // separately fetched time, theater and format alternatives across batches.
+  const poolIds = new Set(state.pool.map((s) => s.id));
+  for (const id of state.maps.keys())
+    if (!poolIds.has(id)) state.maps.delete(id);
+  const extras = [];
+  for (const show of candidates) {
+    const map = maps.get(show.id);
+    if (
+      map?.layout &&
+      (allowOffCenter || map.busy > prefs.crowd) &&
+      map.busy <= state.looser.crowd
+    ) {
+      extras.push(show);
+      state.maps.set(show.id, map);
+    }
+  }
+  state.list = [...extras, ...state.pool];
+  if (!state.list.length) return;
+  state.retry = false;
+  const ids = state.pool
+    .filter((s) => !state.maps.has(s.id))
+    .slice(0, 18)
+    .map((s) => s.id);
+  state.loading = true;
+  const controller = new AbortController();
+  state.controller = controller;
+  const seq = sequence;
+  try {
+    if (ids.length && state.maps.size - extras.length < 18)
+      await fetchMaps(ids, false, controller.signal, state.maps, seq);
+  } catch (e) {
+    if (e.name !== "AbortError") state.retry = true;
+  } finally {
+    if (controller === state.controller) state.loading = false;
+    if (seq === sequence && !controller.signal.aborted && !state.visible) {
+      state.count = state.list.filter((s) =>
+        nextBest(s, state.maps.get(s.id)),
+      ).length;
+      showAlternativeButton();
+    }
+  }
+}
+function showAlternativeButton() {
+  const el = $("alternatives");
+  el.hidden = true;
+  if (
+    onlySaved ||
+    view === "Compare" ||
+    (!backup.visible &&
+      (busy || !weakResults() || !backup.list?.length || backup.loading))
+  )
+    return;
+  const available = backup.count || 0;
+  if (!backup.visible && !available && backup.list.length <= backup.maps.size)
+    return;
+  el.hidden = false;
+  const label = backup.visible
+    ? "Back to exact matches"
+    : available
+      ? "Show next best available"
+      : backup.retry
+        ? "Retry next best available"
+        : "Check next best available";
+  const note = backup.visible
+    ? backup.looser.allowOffCenter
+      ? "Next best available · Seats outside the center are marked below."
+      : "Next best available · Your group size and seating requirements are preserved."
+    : available
+      ? available +
+        " alternative" +
+        (available === 1 ? "" : "s") +
+        (backup.looser.allowOffCenter
+          ? " available for " +
+            prefs.party +
+            (prefs.party === 1
+              ? " seat."
+              : flexible(prefs.flex, prefs.party)
+                ? " seats."
+                : " seats together.")
+          : results.length
+            ? " with better seats."
+            : " with good seats.")
+      : "Check other showings for better seats without changing your filters.";
+  el.innerHTML =
+    "<span>" + note + '</span><button type="button">' + label + "</button>";
+}
+$("alternatives").onclick = (e) => {
+  if (!e.target.closest("button")) return;
+  if (backup.visible) {
+    sequence++;
+    clearTimeout(pending);
+    pending = null;
+    request?.abort();
+    busy = false;
+    ({ candidates, maps, prefs } = backup.original);
+    backup.visible = false;
+    backup.count = backup.list.filter((s) =>
+      nextBest(s, backup.maps.get(s.id)),
+    ).length;
+  } else {
+    backup.original = { candidates, maps, prefs };
+    backup.visible = true;
+    candidates = backup.list;
+    maps = backup.maps;
+    prefs = backup.looser;
+  }
+  hidden.clear();
+  compare.clear();
+  message = "";
+  updatePriority();
+  render();
+  if (backup.visible && !results.length && maps.size < candidates.length)
+    load();
+};
 async function load(refresh = false, count = 36) {
   const seq = sequence;
   request = new AbortController();
@@ -595,29 +1030,7 @@ async function load(refresh = false, count = 36) {
       .slice(0, count)
       .map((s) => s.id);
     if (!ids.length) return;
-    const response = await api("maps", { ids, refresh }, request.signal);
-    const reader = response.body
-      .pipeThrough(new TextDecoderStream())
-      .getReader();
-    let buffer = "";
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done || seq !== sequence) break;
-      buffer += value;
-      const lines = buffer.split("\n");
-      buffer = lines.pop();
-      for (const line of lines) {
-        const m = JSON.parse(line);
-        maps.set(m.id, m.layout ? prepare(m) : m);
-      }
-      if (!pending) {
-        pending = true;
-        setTimeout(() => {
-          pending = false;
-          render();
-        }, 180);
-      }
-    }
+    await fetchMaps(ids, refresh, request.signal, maps, seq);
   } catch (e) {
     if (e.name !== "AbortError") {
       message = e.message;
@@ -625,8 +1038,12 @@ async function load(refresh = false, count = 36) {
     }
   } finally {
     if (seq === sequence) {
+      clearTimeout(pending);
+      pending = null;
       busy = false;
       render();
+      if (!request.signal.aborted && !message && !backup.visible)
+        prepareAlternatives();
     }
   }
 }
@@ -641,35 +1058,80 @@ $("refresh").onclick = () => {
 $("reset").onclick = () => {
   clearTimeout(formatTimer);
   const zip = $("zip").value;
+  const { movie } = currentMovie();
   HTMLFormElement.prototype.reset.call($("filters"));
-  $("clearTheaters").click();
-  if ($("formats").classList.contains("expanded")) $("moreFormats").click();
-  all("#brands .active, #formats .active").forEach((button) =>
-    button.classList.remove("active"),
-  );
+  for (const t of all("#theaters input")) t.checked = false;
+  all("#brands .active").forEach((b) => b.classList.remove("active"));
   labels();
   clearPriority();
-  $("zip").value = zip;
-  localStorage.removeItem("radius");
+  $("zip").value = /^\d{5}$/.test(zip) ? zip : "10001";
+  lastAreas = [];
+  locationMode([]);
   $("start").value = $("end").value = today;
-  $("party").value = 2;
+  flex = flexibility();
+  partySize(2);
   setZone("anywhere");
   syncSchedule();
   showSection("basic");
   markAdvanced();
+  syncPickers();
   $("basic").scrollTop = 0;
   cells.fill(0);
   $("crowd").oninput();
   listingKey = "";
-  listings().catch(() => {});
+  $("movie").value = movie;
+  savedSearch = { movie };
+  rememberFilters();
+  search(false, false, true);
 };
+// Both layouts share the same form, custom pickers and display settings.
+function arrangeControls() {
+  $("displaySheet").close();
+  $("phoneFilters").close();
+  if (phone.matches) {
+    $("phoneFilters").append($("panel"));
+    $("displaySlot").append($("displayControls"));
+    $("toggle").setAttribute("aria-haspopup", "dialog");
+  } else {
+    document.querySelector(".shell").prepend($("panel"));
+    $("toggle").after($("displayControls"));
+    $("toggle").removeAttribute("aria-haspopup");
+  }
+}
+function openFilters() {
+  $("phoneFilters").showModal();
+  $("closePanel").focus({ preventScroll: true });
+}
 $("toggle").onclick = () => {
-  document.body.classList.toggle(innerWidth <= 780 ? "opened" : "collapsed");
+  if (phone.matches) {
+    leaveChat();
+    return openFilters();
+  }
+  document.body.classList.toggle("collapsed");
+  rememberDisplay();
   render();
 };
-$("closePanel").onclick = () => document.body.classList.remove("opened");
-const groupLabel = (g) =>
-  g.length < 3 ? g.map((s) => s.id).join(" + ") : g[0].id + "–" + g.at(-1).id;
+$("closePanel").onclick = () => $("phoneFilters").close();
+$("viewOptions").onclick = () => $("displaySheet").showModal();
+$("displayDone").onclick = $("closeDisplay").onclick = () =>
+  $("displaySheet").close();
+$("displaySheet").onclick = (e) => {
+  if (
+    e.target === $("displaySheet") &&
+    e.clientY < $("displaySheet").getBoundingClientRect().top
+  )
+    $("displaySheet").close();
+};
+$("phoneColumns").onclick = (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  save("phoneCols", Number(b.value));
+  render();
+};
+phone.addEventListener("change", () => {
+  arrangeControls();
+  render();
+});
 const link = (r) =>
   /^https:\/\/(tickets|www)\.fandango\.com\//.test(r.ticketUrl)
     ? '<a class="book" target="_blank" rel="noopener noreferrer" href="' +
@@ -679,16 +1141,96 @@ const link = (r) =>
       "</a>"
     : "";
 const byId = (id) => results.find((r) => r.id === id);
-const observer = new IntersectionObserver(
-  (entries) => {
-    for (const e of entries)
-      if (e.isIntersecting) {
-        const r = byId(e.target.closest("[data-id]")?.dataset.id);
-        if (r) draw(e.target, r, heat);
+// ResizeObserver paints before the frame is presented. Offscreen cards use
+// content-visibility, so their canvases can wait until layout is available.
+const previews = new WeakMap();
+const observer = new ResizeObserver((entries) => {
+  for (const { target } of entries) {
+    const preview = previews.get(target);
+    if (preview && target.isConnected)
+      draw(target, preview.result, preview.heat);
+  }
+});
+
+function renderCards(rows, streaming, root = $("results")) {
+  const manual = root.id === "results";
+  const groups = new Map();
+  for (const row of rows) {
+    const key = manual && view === "Calendar" ? row.date : "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  }
+  const existing = new Map(
+    [...root.querySelectorAll(".card")].map((node) => [node.dataset.id, node]),
+  );
+  const containers = new Map(
+    [...root.querySelectorAll("[data-section]")].map((node) => [
+      node.dataset.section,
+      node,
+    ]),
+  );
+  // Reconcile in place so unchanged cards keep their focus and painted pixels.
+  let cursor = root.firstElementChild;
+  function place(node) {
+    if (node !== cursor) root.insertBefore(node, cursor);
+    cursor = node.nextElementSibling;
+  }
+  for (const [date, items] of groups) {
+    const section = containers.get(date) || document.createElement("div");
+    section.dataset.section = date;
+    section.className = manual && view === "List" ? "list" : "grid";
+    if (date) {
+      const heading = section.previousElementSibling?.matches("h2.day")
+        ? section.previousElementSibling
+        : document.createElement("h2");
+      heading.className = "day";
+      if (!heading.textContent) heading.textContent = day(date);
+      place(heading);
+      items.sort((a, b) => priorityOrder(a, b) || a.time.localeCompare(b.time));
+    }
+    place(section);
+    let next = section.firstElementChild;
+    for (const result of items) {
+      const id = String(result.id);
+      let node = existing.get(id);
+      existing.delete(id);
+      let canvas = node?.querySelector("canvas");
+      const previous = previews.get(canvas);
+      const html =
+        streaming && previous?.result === result ? previous.html : card(result);
+      if (!node || previous?.html !== html) {
+        if (canvas) observer.unobserve(canvas);
+        const template = document.createElement("template");
+        template.innerHTML = html;
+        const replacement = template.content.firstElementChild;
+        if (node === next) next = node.nextElementSibling;
+        node?.remove();
+        node = replacement;
+        canvas = node.querySelector("canvas");
       }
-  },
-  { rootMargin: "250px" },
-);
+      if (node !== next) section.insertBefore(node, next);
+      next = node.nextElementSibling;
+      if (
+        previous?.result !== result ||
+        previous.heat !== heat ||
+        previous.html !== html
+      ) {
+        previews.set(canvas, { result, heat, html });
+        observer.unobserve(canvas);
+        observer.observe(canvas);
+      }
+    }
+  }
+  for (const node of existing.values()) {
+    observer.unobserve(node.querySelector("canvas"));
+    node.remove();
+  }
+  while (cursor) {
+    const next = cursor.nextElementSibling;
+    cursor.remove();
+    cursor = next;
+  }
+}
 function badges(r) {
   const picked = (f) =>
     prefs.formats?.length && matchesFormats({ format: f }, prefs.formats);
@@ -709,12 +1251,18 @@ function badges(r) {
   );
 }
 function card(r) {
+  if (r.agent)
+    return `<article class="card" data-id="${esc(r.id)}">
+ <div class="head"><h3>${esc(r.name)}</h3><div class="meta">${day(r.date)} · <b>${esc(r.displayTime)}</b></div></div>
+ <button class="map" aria-label="View seats at ${esc(r.name)}"><canvas></canvas><span class="zoom">${icon("maximize-2", 14)}</span></button>
+ <div class="tail"><strong>${esc(groupLabel(r))}</strong>${badges(r)}<div class="meta">Seat quality ${r.seat}/100 · ${Math.round(r.busy)}% unavailable</div><div class="actions"><button class="link">Seat map</button>${link(r)}</div></div></article>`;
+
   return `<article class="card" data-id="${esc(r.id)}">
  <div class="head">${priorityTag(r)}<div class="line"><h3 title="${esc(r.name)}">${esc(r.name)}</h3>${button("save", "Save this screening", "bookmark", favorites.has(r.id))}</div>
- <div class="meta">${day(r.date)} · <b>${r.displayTime}</b><span class="distance"> · ${r.miles} mi</span></div></div>
+ <div class="meta">${day(r.date)} · <b>${r.displayTime}</b><span class="distance"> · ${r.area ? esc(r.area) : r.miles + " mi"}</span></div></div>
  <button class="map" data-action="open" aria-label="View seats at ${esc(r.name)}"><canvas></canvas><span class="zoom">${icon("maximize-2", 14)}</span></button>
- <div class="tail"><div class="line"><strong>${esc(groupLabel(r.group))}</strong><span class="match">${Math.round(r.score)}% match</span></div>
- ${badges(r)}<div class="meta">${roomScore(r).recliner ? "Recliners · " : ""}${Math.round(r.busy)}% unavailable</div>
+ <div class="tail"><div class="line"><strong>${esc(groupLabel(r))}</strong><span class="match">${Math.round(r.score)}% match</span></div>
+ ${r.split ? `<div class="placement">${placementName(r)}${r.closeness ? " · " + r.closeness + "% closeness" : ""}</div>` : ""}${badges(r)}<div class="meta">${roomScore(r).recliner ? "Recliners · " : ""}${Math.round(r.busy)}% unavailable</div>
  <div class="actions"><button class="link" data-action="open">Seat map</button>
  ${button("compare", "Compare", "columns-2", compare.has(r.id))}${button("pin", "Pin", "pin", pins.has(r.id))}${button("hide", "Hide", "eye-off")}${link(r)}</div></div></article>`;
 }
@@ -738,13 +1286,14 @@ function table(rows) {
     rows
       .map(
         (r) =>
-          `<tr data-id="${esc(r.id)}"><td>${priorityTag(r)}${esc(r.name)} · ${r.miles} mi</td><td>${day(r.date)} · ${r.displayTime}</td><td>${badges(r)}</td><td><button class="link" data-action="open">${esc(groupLabel(r.group))}</button></td><td>${r.seat}</td><td>${r.room}</td><td>${Math.round(r.busy)}%</td><td>${Math.round(r.score)}%</td><td>${link(r)}</td></tr>`,
+          `<tr data-id="${esc(r.id)}"><td>${priorityTag(r)}${esc(r.name)} · ${r.area ? esc(r.area) : r.miles + " mi"}</td><td>${day(r.date)} · ${r.displayTime}</td><td>${badges(r)}</td><td><button class="link" data-action="open">${esc(groupLabel(r))}</button>${r.split ? " · " + placementName(r) : ""}</td><td>${r.seat}</td><td>${r.room}</td><td>${Math.round(r.busy)}%</td><td>${Math.round(r.score)}%</td><td>${link(r)}</td></tr>`,
       )
       .join("") +
     "</tbody></table>"
   );
 }
 function emptySearchMessage() {
+  if (backup.visible) return "Try other dates or return to your exact search.";
   if (
     prefs.zone === "custom" &&
     candidates.length &&
@@ -753,9 +1302,13 @@ function emptySearchMessage() {
   ) {
     return "No group fits entirely inside your painted zones with these filters. Try expanding the area or searching other dates.";
   }
-  if (!prefs.formats?.length || prefs.includeBackups)
-    return "Try a different movie, expand the radius or change your seat preferences.";
-  const label = esc(prefs.formats.join(" or "));
+  if (!candidates.length && prefs.excluded?.length)
+    return "No showtimes match. Try removing an exclusion in Theater experience or changing your dates.";
+  if (!prefs.formats?.length)
+    return prefs.byArea
+      ? "Try a different movie, add areas or change your seat preferences."
+      : "Try a different movie, expand the radius or change your seat preferences.";
+  const label = esc(summary(prefs.formats));
   if (!candidates.length)
     return (
       "No " +
@@ -786,11 +1339,17 @@ function emptySearchMessage() {
     (checked.length === 1 ? "map" : "maps") +
     " for " +
     prefs.party +
-    (prefs.party === 1 ? " seat. " : " seats together. ") +
+    (prefs.party === 1
+      ? " seat. "
+      : flexible(prefs.flex, prefs.party)
+        ? " seats. "
+        : " seats together. ") +
     reason
   );
 }
-function render() {
+let displayOrder = new Map();
+function render(streaming = false) {
+  if (!activeShow) return;
   const sort = $("sort").value;
   const time = (r) => r.date + r.time;
   const order = (a, b) =>
@@ -803,6 +1362,10 @@ function render() {
     .flatMap((s) => {
       const m = maps.get(s.id);
       if (!m?.layout) return [];
+      if (backup.visible) {
+        const result = nextBest(s, m);
+        return result ? [result] : [];
+      }
       if (m.preferences !== prefs) {
         m.preferences = prefs;
         m.result = rank(s, m, prefs);
@@ -812,7 +1375,12 @@ function render() {
     .sort(
       (a, b) =>
         Number(pins.has(b.id)) - Number(pins.has(a.id)) ||
-        priorityOrder(a, b) ||
+        (backup.visible && sort === "score"
+          ? a.centerDistance - b.centerDistance ||
+            b.seat - a.seat ||
+            a.reasons.length - b.reasons.length
+          : priorityOrder(a, b)) ||
+        (sort === "score" ? Number(!!a.split) - Number(!!b.split) : 0) ||
         order(a, b) ||
         b.score - a.score,
     );
@@ -822,15 +1390,39 @@ function render() {
       (!onlySaved || favorites.has(r.id)) &&
       (view !== "Compare" || compare.has(r.id)),
   );
+  // Avoid moving a screening under the pointer with each incoming batch.
+  // A normal render (including completion) applies the selected sort.
+  if (streaming && view !== "Calendar") {
+    visible.sort(
+      (a, b) =>
+        (displayOrder.get(a.id) ?? displayOrder.size) -
+        (displayOrder.get(b.id) ?? displayOrder.size),
+    );
+  }
+  displayOrder = new Map(visible.map((row, index) => [row.id, index]));
   const count = +$("limit").value || Math.max(1, visible.length);
   const last = Math.max(1, Math.ceil(visible.length / count));
   page = Math.min(last, page);
   const rows = visible.slice((page - 1) * count, page * count);
   const width = $("results").clientWidth;
-  const columns = Math.min(
-    +$("cols").value,
-    Math.max(1, Math.floor((width + 16) / 174)),
+  const columns = phone.matches
+    ? stored("phoneCols", 1) === 2
+      ? 2
+      : 1
+    : Math.min(+$("cols").value, Math.max(1, Math.floor((width + 16) / 174)));
+  $("phoneColumns").hidden = ["List", "Table"].includes(view);
+  for (const b of all("#phoneColumns button")) {
+    b.setAttribute("aria-pressed", Number(b.value) === columns);
+    b.classList.toggle("active", Number(b.value) === columns);
+  }
+  $("heat").setAttribute("aria-pressed", heat);
+  $("viewOptions").classList.toggle(
+    "active",
+    view !== "Grid" || heat || columns === 2,
   );
+  $("compareNow").hidden = !compare.size && view !== "Compare";
+  $("compareNow").textContent =
+    view === "Compare" ? "Back to results" : "Compare (" + compare.size + ")";
   $("colVal").value = columns;
   $("results").style.setProperty("--columns", columns);
   $("results").classList.toggle(
@@ -841,9 +1433,11 @@ function render() {
   $("explore").classList.toggle("active", !onlySaved);
   $("heat").classList.toggle("active", heat);
   $("density").hidden = ["List", "Table"].includes(view);
-  all("#views button").forEach((b) =>
-    b.classList.toggle("active", b.dataset.action === view),
-  );
+  for (const b of all("#views button")) {
+    const active = b.dataset.action === view;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-pressed", active);
+  }
   $("savedCount").textContent = favorites.size;
   const failed = [...maps.values()].filter((m) => m.failed).length,
     missing = [...maps.values()].filter((m) => m.unavailable).length;
@@ -854,55 +1448,73 @@ function render() {
     (onlySaved ? " saved" : "") +
     " match" +
     (visible.length === 1 ? "" : "es") +
-    "</b> &nbsp; · &nbsp; " +
+    '</b> <span class="checked">' +
     (busy ? "Checking " : "Checked ") +
     maps.size +
     " of " +
     candidates.length +
-    " showtimes" +
-    (prefs.formats?.length && !prefs.includeBackups
-      ? " · " + esc(prefs.formats.join(" or "))
+    " showtimes</span>" +
+    ((prefs.formats?.length && !backup.visible) || prefs.excluded?.length
+      ? " · " +
+        esc(summary(backup.visible ? [] : prefs.formats, prefs.excluded))
       : "") +
     (failed ? " · " + failed + " failed" : "") +
     (missing ? " · " + missing + " without maps" : "") +
     (heat ? " · Heatmap on" : "") +
-    (compare.size ? " · " + compare.size + " selected" : "") +
+    (compare.size && !phone.matches ? " · " + compare.size + " selected" : "") +
     " " +
     esc(message);
-  const grid = (items) =>
-    '<div class="grid">' + items.map(card).join("") + "</div>";
-  observer.disconnect();
-  $("results").innerHTML = !rows.length
-    ? `<div class="empty"><h2>${busy ? "Checking seat maps…" : view === "Compare" ? "Choose screenings to compare" : onlySaved ? "No saved matches in this search" : "No matches yet"}</h2><p>${busy ? "Results appear as soon as seats are found." : view === "Compare" ? "Use the split-view icon on a result in Grid view." : onlySaved ? "Bookmark a screening in Explore, or reopen its movie and dates." : remaining ? "Check more showtimes below or relax your filters." : emptySearchMessage()}</p></div>`
-    : view === "Table"
-      ? table(rows)
-      : view === "List"
-        ? '<div class="list">' + rows.map(card).join("") + "</div>"
-        : view === "Calendar"
-          ? unique(rows.map((r) => r.date))
-              .sort(
-                (a, b) =>
-                  priorityOrder(
-                    rows.find((r) => r.date === a),
-                    rows.find((r) => r.date === b),
-                  ) || a.localeCompare(b),
-              )
-              .map(
-                (d) =>
-                  '<h2 class="day">' +
-                  day(d) +
-                  "</h2>" +
-                  grid(
-                    rows
-                      .filter((r) => r.date === d)
-                      .sort(
-                        (a, b) =>
-                          priorityOrder(a, b) || time(a).localeCompare(time(b)),
-                      ),
-                  ),
-              )
-              .join("")
-          : grid(rows);
+  showAlternativeButton();
+  const empty = () => {
+    let heading, detail;
+    if (busy) {
+      heading = "Checking seat maps…";
+      detail = "Results appear as soon as seats are found.";
+    } else if (view === "Compare") {
+      heading = "Choose screenings to compare";
+      detail = "Use the split-view icon on a result in Grid view.";
+    } else if (onlySaved) {
+      heading = "No saved matches in this search";
+      detail =
+        "Bookmark a screening in Explore, or reopen its movie and dates.";
+    } else if (results.length) {
+      heading = "All matches are hidden";
+      detail = "Use Unhide all to bring them back.";
+    } else if (
+      !backup.visible &&
+      prefs.zone === "center" &&
+      [...maps.values()].some((m) => m.layout)
+    ) {
+      heading = remaining
+        ? "No center seats found yet"
+        : "No matching center seats found";
+      detail =
+        "We couldn’t find " +
+        (prefs.party === 1
+          ? "a seat"
+          : prefs.party +
+            (flexible(prefs.flex, prefs.party)
+              ? " seats within your limits"
+              : " seats together")) +
+        " in the center area with these filters." +
+        (remaining ? " Check more showtimes below." : "");
+    } else {
+      heading = remaining
+        ? "No matches yet"
+        : backup.visible
+          ? "No better seats found"
+          : "No seats matched your filters";
+      detail = remaining
+        ? "Check more showtimes below or relax your filters."
+        : emptySearchMessage();
+    }
+    return `<div class="empty"><h2>${heading}</h2><p>${detail}</p></div>`;
+  };
+  if (rows.length && view !== "Table") renderCards(rows, streaming);
+  else {
+    for (const canvas of all("#results canvas")) observer.unobserve(canvas);
+    $("results").innerHTML = rows.length ? table(rows) : empty();
+  }
   if (onlySaved) {
     const others = [...favorites].filter(
       (id) => !visible.some((r) => r.id === id),
@@ -933,7 +1545,7 @@ function render() {
             .join(""),
       );
   }
-  all(".card canvas").forEach((c) => observer.observe(c));
+
   $("more").innerHTML =
     (last > 1
       ? `<button id="prev" ${page === 1 ? "disabled" : ""}>Previous</button>${page} / ${last}<button id="next" ${page === last ? "disabled" : ""}>Next</button>`
@@ -973,6 +1585,10 @@ function switchView(v) {
   save("view", v);
   render();
 }
+$("compareNow").onclick = () => {
+  switchView(view === "Compare" ? "Grid" : "Compare");
+  scrollTo(0, 0);
+};
 $("views").onclick = (e) => {
   const b = e.target.closest("button");
   if (b) switchView(b.dataset.action);
@@ -987,6 +1603,7 @@ $("explore").onclick = () => {
 };
 $("heat").onclick = () => {
   heat = !heat;
+  rememberDisplay();
   render();
 };
 $("cols").oninput = () => {
@@ -994,11 +1611,16 @@ $("cols").oninput = () => {
   render();
 };
 $("limit").onchange = $("sort").onchange = () => {
+  rememberDisplay();
   page = 1;
   render();
 };
 let timer;
+let layoutWidth = innerWidth;
 window.onresize = () => {
+  // Mobile browser bars and keyboards change height while the list is in use.
+  if (layoutWidth === innerWidth) return;
+  layoutWidth = innerWidth;
   clearTimeout(timer);
   timer = setTimeout(render, 130);
 };
@@ -1038,72 +1660,243 @@ $("results").onclick = (e) => {
 function modal(heading, html) {
   $("heading").textContent = heading;
   $("content").innerHTML = html;
+  initPickers(icon, $("content"));
   $("modal").showModal();
+  $("modal").scrollTop = 0;
 }
 $("dismiss").onclick = () => $("modal").close();
 const explanation =
-  "<p>Seat quality rewards positions near the center, about 62% back in the seating area. This estimates the view from the layout. Screen dimensions, sightlines and physical condition are unknown.</p><p>The room score starts at 50. Listed premium formats add 20, recliners 15, laser projection 10 and Atmos or Dolby Cinema sound 5. Missing amenities earn no bonus. This is an estimate based on the listing.</p><p>Match combines seat and room scores, available percentage, distance relative to your radius, and your zone and recliner preferences. Adjust their weights under Advanced preferences. An unavailable seat may be held or blocked.</p>";
+  "<p>For a matched room model, MovieSeats scores the screen’s horizontal span, vertical viewing angle and distance from the center line. It favors roughly 50° of screen width (60° for IMAX) and little head tilt. These targets are estimates. Other rooms use the seating chart and your ideal row, or about 62% back. Obstructions and seat condition are unknown.</p><p>The room score starts at 50. Listed premium formats add 20, recliners 15, laser projection 10 and Atmos or Dolby Cinema sound 5. Missing amenities earn no bonus. This is an estimate based on the listing.</p><p>Match combines seat and room scores, available percentage, distance for ZIP searches, and your zone and recliner preferences. Adjust their weights under Advanced preferences. An unavailable seat may be held or blocked.</p>";
 $("about").onclick = () => modal("How we rank a showing", explanation);
+function groupOptions(r) {
+  return r.groups
+    .map((g, i) =>
+      option(
+        groupLabel(g) +
+          (g.split ? " · " + placementName(g) : "") +
+          (g.outsideCenter ? " · Outside center" : "") +
+          " · " +
+          Math.round(g.score) +
+          "% match",
+        i,
+      ),
+    )
+    .join("");
+}
+function roomDetails(map) {
+  const profile = map.profile;
+  if (!profile) return "";
+  const [width, height] = profile.screen;
+  const source = profile.centers ? "Seat Viewpoint" : "PremiumCinemaIQ";
+  const note = map.optics
+    ? "Distances and angles are modeled at the center of each row. MovieSeats adjusts scores for off-center seats. These estimates do not account for railings or other obstructions." +
+      (map.layout.seats.length !== profile.seats
+        ? " The model lists " +
+          profile.seats +
+          " seats. The live chart shows " +
+          map.layout.seats.length +
+          "."
+        : "")
+    : profile.centers
+      ? "The live chart differs from the published model. Scores use the live layout."
+      : "The screen size is from a third-party listing. No row angles are available, so scores use the live layout.";
+  return `<details class="roomInfo"><summary>${map.optics ? "Modeled view" : "Layout estimate"} · ${width} × ${height} m screen</summary>
+    <p>${note} <a href="${esc(profile.source)}" target="_blank" rel="noopener noreferrer">${source} ↗</a></p></details>`;
+}
+function centerMetrics(map, seat) {
+  const view = map.optics[seat.index];
+  const tilt = Math.round(view.tilt);
+  return (
+    "Row " +
+    map.rows[seat.index].label +
+    " center · ≈ " +
+    view.meters.toFixed(1) +
+    " m away · " +
+    Math.round(view.span) +
+    "° wide · " +
+    (tilt === 0 ? "level" : Math.abs(tilt) + "° " + (tilt > 0 ? "up" : "down"))
+  );
+}
 function inspect(r) {
+  const map = r.map;
+  const room = map.room != null ? "Auditorium " + esc(map.room) : "This layout";
+  const estimated = map.rows.reduce((best, row) =>
+    Math.abs(row.depth - defaultDepth) < Math.abs(best.depth - defaultDepth)
+      ? row
+      : best,
+  );
+  const idealOptions =
+    option("Auto · " + estimated.label, "") +
+    map.rows.map((row, i) => option("Row " + row.label, i)).join("");
+  const legend = bands
+    .map(
+      ({ name, color, min }, i) =>
+        `<span style="--c:${color}">${name} ${i ? min + "–" + (bands[i - 1].min - 1) : min + "+"}</span>`,
+    )
+    .join("");
+  const hint =
+    (phone.matches ? "Tap" : "Hover or tap") +
+    " a seat for its " +
+    (map.optics ? "score and row angles." : "estimated score.");
   modal(
     r.name,
-    `<p>${day(r.date)} · ${r.displayTime} · ${esc(r.address)}</p>${badges(r)}
- <div class="map"><canvas id="big"></canvas></div>
- <div class="legend"><button class="link" id="wide">Expand</button><span style="--c:${seatColors.chosen}">Your group</span><span style="--c:${seatColors.available}">Available</span><span style="--c:${seatColors.unavailable}">Unavailable</span><span style="--c:${seatColors.accessible}">Accessible / companion</span><button class="link" id="colors">Toggle heatmap</button></div>
- <p id="peek">Point to a seat to see its score. Select an available seat to see its best group.</p>
- <div class="line"><select aria-label="Matching seat groups" id="group">${r.groups.map((g, i) => option(groupLabel(g.group) + " · " + Math.round(g.score) + "% match", i)).join("")}</select>${link(r)}</div>
- <div class="scoreline" id="breakdown"></div><p>${esc(r.amenities)} · ${Math.round(r.busy)}% unavailable · Checked ${new Date(r.map.checked * 1000).toLocaleTimeString()}</p>
- <details><summary>How we scored this showing</summary>${explanation}</details>`,
+    `<p class="showDetail">${day(r.date)} · ${r.displayTime} · ${esc(r.address)}</p>${badges(r)}
+    <div class="line mapTools"><div><b>${room}</b><small>${map.rows.length} rows · ${map.layout.seats.length} seats${map.profile ? "" : " · Layout estimate"}</small></div>
+    <div class="segments" aria-label="Map colors" role="group"><button id="colors">Seat quality</button><button id="availability">Availability</button></div>
+    <button class="link" id="wide" aria-pressed="false">${phone.matches ? "Zoom in" : "Expand"}</button></div>
+    ${roomDetails(map)}
+    <div class="map"><canvas id="big" aria-label="Seat map for ${room}"></canvas></div>
+    <div class="legend" id="qualityKey">${legend}</div>
+    <div class="legend" id="mapKey"><span style="--c:${seatColors.chosen}">Your group</span><span id="availableKey" style="--c:${seatColors.available}">Available</span><span id="takenKey" class="symbolKey" style="--c:${seatColors.muted}"><canvas aria-hidden="true"></canvas>Unavailable</span><span class="symbolKey"><canvas id="wheelKey" aria-hidden="true"></canvas>Wheelchair</span><span class="symbolKey"><canvas id="companionKey" aria-hidden="true"></canvas>Companion</span></div>
+    <div class="line rowSettings"><div><p id="peek">${hint}</p><small id="rowMetrics"></small></div><label ${map.optics ? "hidden" : ""}>Ideal row<select id="idealRow" aria-label="Ideal row for this layout">${idealOptions}</select></label></div>
+    <small id="profileStatus" role="status"></small>
+    <div class="line booking"><select aria-label="Matching seat groups" id="group">${groupOptions(r)}</select>${link(r)}</div>
+    <div class="scoreline" id="breakdown"></div><p>${esc(r.amenities)} · ${Math.round(r.busy)}% unavailable · Checked ${new Date(map.checked * 1000).toLocaleTimeString()}</p>
+    <details><summary>How we scored this showing</summary>${explanation}</details>`,
   );
-  let hot = heat;
+  const takenKey = $("takenKey").querySelector("canvas");
+  drawKey(takenKey, takenSymbol(r.movieTitle));
+  drawKey($("wheelKey"), "wheelchair");
+  drawKey($("companionKey"), "companion");
+  let hot = false;
+  $("idealRow").value = map.ideal ?? "";
+  syncPickers();
+  const saveRoom = async () => {
+    const status = $("profileStatus");
+    status.textContent = "";
+    const saved = await auditoriums.save(r, map, map.ideal);
+    if (!saved)
+      status.textContent = "Preferences are available for this session only.";
+    else if (map.ideal !== null)
+      status.textContent = "Saved for this layout in this browser.";
+  };
+  if (r.agent) $("idealRow").closest("label").hidden = true;
+  if (!map.optics && !r.agent) saveRoom();
   const update = () => {
     const g = r.groups[+$("group").value];
-    $("breakdown").innerHTML =
-      "<b>Seat " +
-      g.seat +
-      "/100</b><b>Room " +
-      r.room +
-      "/100</b><b>Match " +
-      Math.round(g.score) +
-      "%</b>";
-    draw($("big"), r, hot, true, g.group);
-    $("colors").textContent = hot
-      ? "Heatmap on · Red to green"
-      : "Show seat quality";
+    if (map.optics && g && $("peek").textContent === hint)
+      $("rowMetrics").textContent = centerMetrics(map, g.group[0]);
+    $("breakdown").innerHTML = g
+      ? `<b>Seat ${g.seat}/100</b><b>Room ${r.room}/100</b><b>Match ${Math.round(g.score)}%</b>${g.split ? `<b>${placementName(g)}${g.closeness ? " · " + g.closeness + "% closeness" : ""}</b>` : ""}`
+      : "No groups meet your minimum score with this ideal row.";
+    $("group").disabled = !g;
+    $("groupPicker").hidden = !g;
+    $("qualityKey").hidden = !hot;
+    $("availableKey").hidden = hot;
+    takenKey.hidden = hot;
+    $("takenKey").classList.toggle("symbolKey", !hot);
+    for (const [id, on] of [
+      ["colors", hot],
+      ["availability", !hot],
+    ]) {
+      $(id).classList.toggle("active", on);
+      $(id).setAttribute("aria-pressed", on);
+    }
+    draw($("big"), r, hot, true, g?.group ?? []);
+  };
+  $("idealRow").onchange = () => {
+    const ideal =
+      $("idealRow").value === "" ? null : Number($("idealRow").value);
+    const related = new Set([
+      map,
+      ...maps.values(),
+      ...backup.maps.values(),
+      ...(backup.original?.maps.values() ?? []),
+    ]);
+    for (const item of related)
+      if (item.roomKey === map.roomKey) scoreSeats(item, ideal);
+    saveRoom();
+    render();
+    const updated = r.agent ? r : byId(r.id);
+    r = updated || { ...r, groups: [] };
+    $("group").innerHTML = groupOptions(r);
+    $("peek").textContent = hint;
+    update();
+    syncPickers();
+    if (!backup.visible && !busy) prepareAlternatives();
+  };
+  const zoomLabel = () => {
+    const wide = $("modal").classList.contains("wide");
+    $("wide").textContent = phone.matches
+      ? wide
+        ? "Zoom out"
+        : "Zoom in"
+      : wide
+        ? "Shrink"
+        : "Expand";
+    $("wide").setAttribute("aria-pressed", wide);
   };
   $("wide").onclick = () => {
-    $("wide").textContent = $("modal").classList.toggle("wide")
-      ? "Shrink"
-      : "Expand";
+    const wide = $("modal").classList.toggle("wide");
+    zoomLabel();
+    update();
+    if (wide) centerZoom();
+  };
+  function centerZoom() {
+    if (phone.matches && $("modal").classList.contains("wide")) {
+      const canvas = $("big"),
+        pane = canvas.parentElement;
+      const group = r.groups[+$("group").value]?.group;
+      const middle = group?.[Math.floor(group.length / 2)];
+      const spot = canvas.position?.(middle);
+      pane.scrollLeft =
+        (spot?.x ?? canvas.clientWidth / 2) - pane.clientWidth / 2;
+      pane.scrollTop =
+        (spot?.y ?? canvas.clientHeight / 2) - pane.clientHeight / 2;
+    }
+  }
+  $("group").onchange = () => {
+    $("peek").textContent = hint;
+    update();
+    centerZoom();
+  };
+  $("colors").onclick = () => {
+    hot = true;
     update();
   };
-  $("group").onchange = update;
-  $("colors").onclick = () => {
-    hot = !hot;
+  $("availability").onclick = () => {
+    hot = false;
     update();
   };
   $("big").onpointermove = $("big").onclick = (e) => {
+    if (e.type === "pointermove" && e.pointerType === "touch") return;
     const seat = $("big").locate?.(e.offsetX, e.offsetY);
     if (!seat) return;
     const index = r.groups.findIndex((g) => g.group.includes(seat));
+    if (map.optics) $("rowMetrics").textContent = centerMetrics(map, seat);
+    const access =
+      seat.type === "wheelchair"
+        ? "Wheelchair"
+        : seat.type === "companion"
+          ? "Companion"
+          : "";
+    const status = seat.accessible
+      ? access + " · Available"
+      : index < 0
+        ? "Outside matching groups"
+        : "Available";
     $("peek").textContent =
       seat.id +
-      " · Seat score " +
-      seat.quality +
-      "/100 · " +
-      (seat.status !== "A"
-        ? "Unavailable"
-        : index < 0
-          ? "Outside matching groups"
-          : "Available");
+      " · " +
+      (seat.status === "A"
+        ? qualityBand(seat.quality).name +
+          " · " +
+          seat.quality +
+          "/100 · " +
+          status
+        : (access ? access + " · " : "") + "Unavailable");
     if (e.type === "click" && index >= 0) {
       $("group").value = index;
+      syncPickers();
       update();
     }
   };
   update();
   const ro = new ResizeObserver(() => {
-    if ($("big")) update();
+    if ($("big")) {
+      zoomLabel();
+      update();
+    }
   });
   ro.observe($("big"));
   $("modal").onclose = () => {
@@ -1113,25 +1906,41 @@ function inspect(r) {
 }
 $("draw").onclick = () => {
   const draft = [...cells];
+  let selected = zone;
   modal(
-    "Draw your seating zones",
-    '<p>Every seat in your group must be inside Ideal or Acceptable. Blank areas are excluded. If you only paint Avoid, all other areas stay open.</p><div class="segments" id="brush"><button class="active">Ideal</button><button>Acceptable</button><button>Avoid</button><button>Erase</button></div><div class="screen">SCREEN</div><div id="canvasGrid">' +
-      draft
-        .map(
-          (v, i) =>
-            '<button aria-label="Row ' +
-            (1 + Math.floor(i / 16)) +
-            ", column " +
-            ((i % 16) + 1) +
-            '" data-index="' +
-            i +
-            '" data-v="' +
-            v +
-            '"></button>',
-        )
-        .join("") +
-      '</div><div class="line"><button id="clear">Clear</button><button class="primary" id="apply">Use these zones</button></div>',
+    "Where to sit",
+    `
+    <div id="zones" class="segments">${Object.entries(positions)
+      .map(([key, [name]]) => `<button data-zone="${key}">${name}</button>`)
+      .join("")}</div>
+    <p id="zoneHint"></p>
+    <div class="segments" id="brush"><button class="active">Ideal</button><button>Acceptable</button><button>Avoid</button><button>Erase</button></div>
+    <div class="screen">SCREEN</div><div id="canvasGrid"></div>
+    <div class="line"><button id="clear">Clear</button><button class="primary" id="apply">Apply</button></div>`,
   );
+  function preview(key) {
+    selected = key;
+    const custom = key === "custom";
+    all("#zones button").forEach((b) => {
+      const active = b.dataset.zone === key;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", active);
+    });
+    $("zoneHint").textContent = positions[key][1];
+    $("brush").hidden = !custom;
+    $("clear").textContent = custom ? "Clear" : "Cancel";
+    $("canvasGrid").innerHTML = draft
+      .map((v, i) =>
+        custom
+          ? `<button aria-label="Row ${1 + Math.floor(i / 16)}, column ${(i % 16) + 1}" data-index="${i}" data-v="${v}"></button>`
+          : `<i data-v="${Number(presetCell(key, i))}"></i>`,
+      )
+      .join("");
+  }
+  $("zones").onclick = (e) => {
+    if (e.target.dataset.zone) preview(e.target.dataset.zone);
+  };
+  preview(selected);
   let brush = 1;
   all("#brush button").forEach(
     (b, i) =>
@@ -1156,25 +1965,170 @@ $("draw").onclick = () => {
     if (e.detail === 0) mark(e.target);
   };
   $("clear").onclick = () => {
+    if (selected !== "custom") return $("modal").close();
     draft.fill(0);
     all("#canvasGrid button").forEach((b) => (b.dataset.v = 0));
   };
   $("apply").onclick = () => {
     cells = draft;
-    setZone(cells.some(Boolean) ? "custom" : "anywhere");
+    setZone(
+      selected === "custom" && !cells.some(Boolean) ? "anywhere" : selected,
+    );
     $("modal").close();
+    rememberFilters();
     if ($("filters").reportValidity()) search(false, false, true);
   };
 };
+const quickFields = [
+  "start",
+  "end",
+  "preferredDate",
+  "earliest",
+  "latest",
+  "recline",
+  "crowd",
+  "skip",
+  "minSeat",
+  "minRoom",
+];
+const quickChecks = ["strictTime", ...Object.keys(checks)];
+function quickSettings() {
+  const { movie, brands, theaters } = currentMovie();
+  return {
+    movie,
+    brands,
+    theaters,
+    preferredFormats,
+    picks,
+    excluded,
+    areas,
+    zip: $("zip").value,
+    radius: $("radius").value,
+    zone,
+    party: +$("party").value,
+    layouts: Object.keys(arrangements).filter((k) => flex[k]),
+    rows: flex.rows,
+    spaces: flex.spaces,
+    minBlock: flex.minBlock,
+    ...Object.fromEntries(quickFields.map((k) => [k, $(k).value])),
+    ...Object.fromEntries(quickChecks.map((k) => [k, $(k).checked])),
+  };
+}
+function chatRows() {
+  const shown = results.filter(
+    (r) =>
+      !hidden.has(r.id) &&
+      (!onlySaved || favorites.has(r.id)) &&
+      (view !== "Compare" || compare.has(r.id)),
+  );
+  return shown.sort(
+    (a, b) => Number(compare.has(b.id)) - Number(compare.has(a.id)),
+  );
+}
+const agentBoard = document.createElement("section");
+agentBoard.id = "agentBoard";
+agentBoard.hidden = true;
+agentBoard.innerHTML =
+  '<div class="line"><h2>Quick search</h2><button class="link" id="resumeChat">Open chat</button><button id="stopAgent">Stop</button></div><p id="agentStatus"></p><div id="agentResults"></div>';
+document.querySelector("main").prepend(agentBoard);
+$("resumeChat").onclick = () => $("quick").click();
+let agentRows = [];
+$("agentResults").onclick = (e) => {
+  const node = e.target.closest(".card");
+  if (!node || e.target.closest("a")) return;
+  const row = agentRows.find((r) => r.id === node.dataset.id);
+  if (row) inspect(row);
+};
+function paintAgent(state, status, running, stop) {
+  agentBoard.hidden = !state;
+  document.querySelector("main").classList.toggle("agentActive", !!state);
+  if (!state) {
+    for (const c of all("#agentResults canvas")) observer.unobserve(c);
+    $("agentResults").replaceChildren();
+    agentRows = [];
+    return;
+  }
+  $("stopAgent").hidden = !running;
+  $("stopAgent").onclick = stop ?? null;
+  $("agentStatus").textContent = status;
+  const positions = new Map(agentRows.map((r, i) => [r.id, i]));
+  agentRows = state.results.slice();
+  if (running)
+    agentRows.sort(
+      (a, b) =>
+        (positions.get(a.id) ?? Infinity) - (positions.get(b.id) ?? Infinity),
+    );
+  renderCards(agentRows, running, $("agentResults"));
+}
+const agent = createAgent({
+  seed: () =>
+    structuredClone({
+      ...quickSettings(),
+      cells,
+      blocks: "",
+      bounds: "",
+      objective: "",
+    }),
+  source: () => ({
+    shows: catalog,
+    key: listingKey,
+    time: listingTime,
+    maps,
+    rows: chatRows().filter(venueFilter()),
+    stats: {
+      checked: maps.size,
+      candidates: candidates.length,
+      remaining: candidates.length - maps.size,
+      searching: busy,
+      alternatives: backup.visible,
+    },
+  }),
+  brand,
+  today,
+  auditoriums,
+  listingQuery,
+  paint: paintAgent,
+  inspect,
+});
+let closeChat;
+function leaveChat() {
+  paintAgent(null);
+  closeChat?.();
+  closeChat = null;
+  $("filters").hidden = false;
+  $("quick").setAttribute("aria-pressed", "false");
+}
+function showChatResults() {
+  $("phoneFilters").close();
+  scrollTo(0, 0);
+}
 $("quick").onclick = () => {
-  const ai = $("quick").dataset.ready === "yes";
+  if (hosted) {
+    document.body.classList.remove("collapsed");
+    if (phone.matches) $("phoneFilters").showModal();
+    if (closeChat) {
+      $("prompt").focus();
+      return;
+    }
+    $("filters").hidden = true;
+    $("quick").setAttribute("aria-pressed", "true");
+    agent.resume();
+    closeChat = openChat({
+      icon,
+      api,
+      ...agent,
+      showResults: showChatResults,
+      back: () => {
+        leaveChat();
+        $("reset").focus({ preventScroll: true });
+      },
+    });
+    render();
+    return;
+  }
   modal(
     "Quick search",
-    "<p>" +
-      (ai
-        ? "Send a request to OpenAI to fill in your filters. Review before searching."
-        : "Local shortcut · Enter a movie from the current listings, group size, chain, format or seating preference. For flexible language, configure an OpenAI key on the server.") +
-      '</p><textarea id="prompt" rows="4" maxlength="600" placeholder="Dune, 3 seats together, AMC, IMAX, center, prefer recliners"></textarea><p id="note"></p><button class="primary" id="fill">Fill in filters</button>',
+    '<p>This local shortcut recognizes movie titles, group sizes, chains, formats and seat positions. Use the Cloudflare version for chat.</p><textarea id="prompt" rows="4" maxlength="600" placeholder="Dune, 3 seats together, AMC, IMAX, center, prefer recliners"></textarea><p id="note"></p><button class="primary" id="fill">Fill in filters</button>',
   );
   $("fill").onclick = async () => {
     const text = $("prompt").value.trim();
@@ -1182,39 +2136,20 @@ $("quick").onclick = () => {
     $("fill").disabled = true;
     try {
       const find = (re) => text.match(re)?.[1];
-      const data = ai
-        ? await (await api("assistant", { text, today })).json()
-        : {
-            party: find(/(\d+)\s*(?:seats?|people|tickets?)/i),
-            brand: find(/(AMC|Regal|Cinemark)/i),
-            formats: text.match(
-              /\b(Infinity Vision|IMAX with Laser|IMAX 70mm|IMAX|Dolby Cinema|Dolby Atmos|Dolby|ScreenX|RPX|4DX|Standard|XL|PRIME|XD|3D|70mm)\b/gi,
-            ),
-            zone: find(/(center|back|aisle|anywhere)/i)?.toLowerCase(),
-            recline: /reclin/i.test(text) ? "prefer" : null,
-            movie: unique(catalog.map((s) => s.movieTitle)).find((m) =>
-              text.toLowerCase().includes(title(m).split(":")[0].toLowerCase()),
-            ),
-          };
+      const data = {
+        party: find(/(\d+)\s*(?:seats?|people|tickets?)/i),
+        brand: find(/(AMC|Regal|Cinemark)/i),
+        formats: text.match(
+          /\b(Infinity Vision|IMAX with Laser|IMAX 70mm|IMAX|Dolby Cinema|Dolby Atmos|Dolby|ScreenX|RPX|4DX|Standard|XL|PRIME|XD|3D|70mm)\b/gi,
+        ),
+        zone: find(/(center|back|aisle|anywhere)/i)?.toLowerCase(),
+        recline: /reclin/i.test(text) ? "prefer" : null,
+        movie: unique(catalog.map((s) => s.movieTitle)).find((m) =>
+          text.toLowerCase().includes(title(m).split(":")[0].toLowerCase()),
+        ),
+      };
       if (!Object.values(data).some(Boolean))
         throw Error("Try “2 seats, AMC, center” or use the search filters.");
-      for (const k of [
-        "zip",
-        "radius",
-        "start",
-        "end",
-        "earliest",
-        "latest",
-        "recline",
-        "crowd",
-      ])
-        if (data[k] != null) {
-          const old = $(k).value;
-          $(k).value = data[k];
-          if (!$(k).value || !$(k).checkValidity()) $(k).value = old;
-        }
-      if ($("end").value < $("start").value) $("end").value = $("start").value;
-      syncSchedule();
       showSection("basic");
       markAdvanced();
       $("basic").scrollTop = 0;
@@ -1229,10 +2164,7 @@ $("quick").onclick = () => {
           choices();
         } else missing.push(data.movie);
       }
-      for (const [value, id] of [
-        [data.brand, "brands"],
-        [data.formats ?? data.format, "formats"],
-      ]) {
+      for (const [value, id] of [[data.brand, "brands"]]) {
         if (!value) continue;
         const buttons = all("#" + id + " button");
         const chosen = new Set();
@@ -1247,6 +2179,28 @@ $("quick").onclick = () => {
         if (chosen.size)
           buttons.forEach((b) => b.classList.toggle("active", chosen.has(b)));
       }
+      if (data.recline === "prefer") $("recline").value = "prefer";
+      const wanted = data.formats ?? [];
+      if (wanted.length) {
+        const rows = scopedRows();
+        picks = [];
+        for (const name of wanted) {
+          const alias =
+            { dolby: "Dolby Cinema", xd: "Cinemark XD", xl: "XL at AMC" }[
+              String(name).toLowerCase()
+            ] || String(name);
+          const tags = Object.values(categories)
+            .flat()
+            .filter(
+              (t) =>
+                alias.toLowerCase().includes(t.toLowerCase()) &&
+                rows.some((s) => attributes(s).has(t)),
+            );
+          if (tags.length) picks.push(...tags);
+          else missing.push(name);
+        }
+      }
+      excluded = excluded.filter((tag) => !picks.includes(tag));
       if (["center", "back", "aisle", "anywhere"].includes(data.zone))
         setZone(data.zone);
       if (
@@ -1254,16 +2208,17 @@ $("quick").onclick = () => {
         +data.party >= 1 &&
         +data.party <= 12
       )
-        $("party").value = data.party;
+        partySize(+data.party);
       $("crowd").oninput();
       markAdvanced();
       labels();
       reprioritize();
-      if (data.formats || data.format || data.earliest || data.latest)
-        showSection("priorities");
+      if (data.formats) showSection("priorities");
       document.body.classList.remove("collapsed");
-      if (innerWidth <= 780) document.body.classList.add("opened");
+      rememberFilters();
+      rememberDisplay();
       $("modal").close();
+      if (phone.matches) openFilters();
       $("progress").textContent =
         (missing.length ? "Couldn’t match " + missing.join(", ") + ". " : "") +
         "Review your filters and choose Find seats.";
@@ -1274,5 +2229,116 @@ $("quick").onclick = () => {
     }
   };
 };
-initFilters();
+// The movie dropdown temporarily contains a loading or retry placeholder.
+// Keep the last real selection until the new catalog can validate it.
+function currentMovie() {
+  const movie = $("movie").value;
+  if (!movie || movie === "retry")
+    return movieSettings(savedSearch, savedSearch.movie ?? stored("movie", ""));
+  return {
+    movie,
+    brands: selected("brands"),
+    theaters: all("#theaters :checked").map((t) => t.value),
+    picks: [...picks],
+  };
+}
+const advancedFields = all("#advanced input, #advanced select");
+function rememberFilters() {
+  const advanced = {};
+  for (const field of advancedFields) {
+    advanced[field.id] =
+      field.type === "checkbox"
+        ? field.checked
+        : field.validity.valid
+          ? field.value
+          : savedSearch.advanced?.[field.id];
+  }
+  const values = Object.fromEntries(
+    ["start", "end", "preferredDate", "earliest", "latest"].map((id) => [
+      id,
+      $(id).value,
+    ]),
+  );
+  savedSearch = {
+    ...currentMovie(),
+    excluded,
+    preferredFormats,
+    ...values,
+    strictTime: $("strictTime").checked,
+    customDates: !$("dates").hidden,
+    zip: /^\d{5}$/.test($("zip").value) ? $("zip").value : savedSearch.zip,
+    radius: $("radius").value,
+    areas,
+    lastAreas,
+    party: +$("party").value,
+    flex,
+    zone,
+    cells,
+    advanced,
+    section: document
+      .querySelector('.filterTabs [aria-pressed="true"]')
+      ?.getAttribute("aria-controls"),
+  };
+  save(settingsKey, savedSearch);
+}
+function rememberDisplay() {
+  save("movieseats.display.v1", {
+    sort: $("sort").value,
+    limit: $("limit").value,
+    heat,
+    collapsed: document.body.classList.contains("collapsed"),
+  });
+}
+function restoreFilters() {
+  for (const field of advancedFields) {
+    const value = savedSearch.advanced?.[field.id];
+    if (field.type === "checkbox") {
+      if (typeof value === "boolean") field.checked = value;
+    } else if (typeof value === "string") {
+      const fallback = field.value;
+      field.value = value;
+      if (!field.validity.valid || !field.value) field.value = fallback;
+    }
+  }
+  const { party, section } = savedSearch;
+  partySize(Number.isInteger(party) && party >= 1 && party <= 12 ? party : 2);
+  const saved = savedZone(savedSearch);
+  cells = saved.cells;
+  setZone(saved.zone);
+  $("crowd").oninput();
+  for (const [id, value] of Object.entries(schedule(savedSearch, today))) {
+    if (id === "strictTime") $(id).checked = value;
+    else $(id).value = value;
+  }
+  for (const id of ["sort", "limit"]) {
+    if ([...$(id).options].some((o) => o.value === display[id]))
+      $(id).value = display[id];
+  }
+  document.body.classList.toggle("collapsed", display.collapsed === true);
+  initFilters(savedSearch.customDates === true);
+  if (["basic", "priorities", "advanced"].includes(section))
+    showSection(section);
+  markAdvanced();
+  initPickers(icon);
+  locationMode(initialAreas);
+  updatePriority();
+}
+restoreFilters();
+arrangeControls();
+// Save edits even when the user reloads before pressing Find seats. Modal
+// drafts are committed by their own Apply handlers.
+$("filters").addEventListener("input", (event) => {
+  if (event.target.matches('#zip, input[type="range"], input[type="number"]'))
+    rememberFilters();
+});
+$("filters").addEventListener("change", rememberFilters);
+$("filters").addEventListener("click", (e) => {
+  if (
+    e.target.closest(
+      "#brands button, .filterTabs button, #dateOptions button, #minus, #plus",
+    )
+  )
+    rememberFilters();
+});
+$("theaters").addEventListener("change", rememberFilters);
 search(false, true);

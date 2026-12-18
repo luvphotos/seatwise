@@ -77,7 +77,7 @@ export function markAdvanced() {
     .querySelector('[aria-controls="advanced"]')
     .classList.toggle("hasChoices", changed);
 }
-export function initFilters() {
+export function initFilters(customDates = false) {
   $("advanced").addEventListener("input", markAdvanced);
   tabs.forEach(
     (tab) =>
@@ -113,7 +113,9 @@ export function initFilters() {
   $("venueQuery").oninput = () => {
     const query = $("venueQuery").value.trim().toLowerCase();
     for (const label of $("theaters").children)
-      label.hidden = !label.textContent.toLowerCase().includes(query);
+      label.hidden =
+        label.dataset.excluded === "true" ||
+        !label.textContent.toLowerCase().includes(query);
   };
   $("doneTheaters").onclick = () => $("locationDialog").close();
   $("clearTheaters").onclick = () => {
@@ -121,5 +123,6 @@ export function initFilters() {
       input.checked = false;
     $("theaters").dispatchEvent(new Event("change"));
   };
-  syncSchedule();
+  if (customDates) displayDates("custom");
+  else syncSchedule();
 }

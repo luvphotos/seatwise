@@ -1,16 +1,33 @@
-# Seatwise
+# MovieSeats
 
 Finding a showtime is easy. Finding three seats together near the middle without opening a dozen seating charts is the annoying part.
 
-Seatwise puts those charts side by side. Pick a movie, draw where you'd like to sit, and compare the groups that are still available. Open any map to see the other options for that showing. When you're ready, **Tickets** takes you to Fandango to choose and buy your seats.
+MovieSeats puts those charts side by side. Pick a movie, draw where you'd like to sit, and compare the groups that are still available. Open any map to see the other options for that showing. When you're ready, **Tickets** takes you to Fandango to choose and buy your seats.
 
-## Run it locally
+## Run MovieSeats
 
-You need Python 3.9 or newer. Python 3.12 with OpenSSL is a good choice. The frontend runs directly in a modern browser, with no JavaScript build step.
+[MovieSeats.app](https://movieseats.app/) runs on Cloudflare Workers. [worker/index.ts](worker/index.ts) serves the site and routes `/api/assistant` to [worker/assistant.ts](worker/assistant.ts). That file sets the model for Quick search, currently **Claude Sonnet 5.5** (`claude-sonnet-5-5`), and calls Anthropic directly.
+
+### Local development with Cloudflare
+
+Use Node.js 22 or newer. Start from a fresh checkout with
 
 ```sh
 git clone https://github.com/luvphotos/seatwise.git
 cd seatwise
+npm ci
+npm run dev
+```
+
+Open the address printed by Wrangler. Manual search works without an API key. To test chat locally, set `ANTHROPIC_API_KEY` in a private `.dev.vars` file at the repository root and restart Wrangler. The file is ignored by Git. Local chat uses real API credits.
+
+### Optional Python server
+
+Use this version for local seat searches without Cloudflare. Quick search recognizes basic phrases like “AMC, 3 seats, center” in the browser. It has no AI endpoint.
+
+You need Python 3.9 or newer. Python 3.12 with OpenSSL is a good choice. The frontend runs directly in a modern browser, with no JavaScript build step.
+
+```sh
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -19,40 +36,93 @@ python -m uvicorn app:app --host 127.0.0.1 --port 4173
 
 Open [localhost:4173](http://127.0.0.1:4173). On Windows, activate the environment with `.venv\Scripts\activate`.
 
+## Public Cloudflare version
+
+The hosted site uses a TypeScript Worker and the same interface, scoring rules and auditorium catalog as the Python version. Each date loads separately. A browser worker processes listings in the background, and six seat maps can load at once. The database of 41 room profiles ships with the app. Personal settings and saved showings stay in the browser for each site address.
+
+Share [https://movieseats.app/](https://movieseats.app/) in Messages. The www address redirects to the same site. The initial HTML contains the preview card so it loads without running a search.
+
+Anyone with the link can search and open seat maps without an account. Saved screenings and preferences stay in each browser. Regular searches and seat scoring run without AI.
+
+### Quick search
+
+**Quick search** starts with a copy of your search. Try “Find five seats in Manhattan south of CCNY. Two of us want to sit together in the center. The other three can sit anywhere.” Tap a result to inspect the actual seat map. Choose **Filters** to return to your unchanged manual search. Clear chat to start over.
+
+Claude Sonnet 5.5 plans a search, reviews a shortlist and can ask for one more batch of evidence. A turn uses up to three model calls. **Check more showtimes**, **Check all remaining** and **Undo** run locally without a paid model call. The browser checks live availability and scores seats. It keeps up to 32 partial group arrangements at each step, so a complex seating request can miss a possible match. Relative positions use the first group as the reference. Landmark boundaries use approximate geographic centers for CCNY, Times Square and [Dix Hills](https://tigerweb.geo.census.gov/tigerwebmain/Files/acs25/tigerweb_acs25_cdp_ny.html). A Suffolk cutoff at Dix Hills includes theaters at or west of its center in Suffolk and leaves other selected areas unchanged. They do not measure travel time.
+
+Sending a message shares the request, up to four recent messages, search settings, sample titles, theater names and up to nine checked matches with Claude. Conversation and AI search state live in the tab until you clear the chat or reload. The Worker keeps usage counts and a short-lived per-minute hash for rate limiting. It doesn't store messages.
+
+For your own deployment, set the Worker secret with `npx wrangler secret put ANTHROPIC_API_KEY`. Use a dedicated key and keep it out of browser code and source control. The Worker allows six requests per IP per minute, 100 per UTC day and 1,000 per UTC month across the site. Requests count before the provider responds. These are request limits, not a billing guarantee.
+
+Run `npm ci` and `npm run check`, then `npm run dev` to test the Worker locally. Check the custom domain in [wrangler.jsonc](wrangler.jsonc) before running `npm run deploy`. The Worker keeps its original Cloudflare service name so deployments update the existing site.
+
 ## Try a search
 
-1. Change the example ZIP code (10001) to yours. Pick a radius. The movie menu updates from nearby reserved-seat listings.
-2. Choose a movie and party size. Select theater chains on **Search**, or use **Choose locations** to pick individual theaters.
+1. Choose **ZIP & radius** for a nearby search or **NY areas** to pick one or more parts of New York. Select individual NYC boroughs, use **All 5 boroughs**, or mix boroughs with places like Nassau and Suffolk. The movie menu updates when you apply your choices.
+2. Choose a movie and party size. Tap **Group seating** for more options. Side by side comes first. You can allow two blocks directly behind each other, diagonally nearby, across an aisle or with seats in between. **Advanced limits** sets how far apart they can be and the smallest block size. If sitting apart is fine, choose **Separate seats** to allow any distance within your zone. Row alignment and aisles are estimates from the seat map. Select theater chains on **Search**, or use **Choose locations** to pick individual theaters.
 3. Pick a preset or use **Draw zones**. Paint Ideal or Acceptable to limit the whole group to those areas. Blank seats are excluded, even if that leaves no matches. If you paint only Avoid, the rest of the auditorium stays eligible.
 4. Choose **Find seats**. The first matches appear while other maps load. **Check all remaining** searches the rest of the listings. **Show all** controls how many finished matches appear on the page.
 5. Drag **Columns** to fit up to six maps across, depending on the screen width. Collapse the filters for more room. Use the split-view buttons to pick screenings, then open **Compare** in the toolbar.
 
-Open **Priorities** to set your search dates (up to 14 days). If Friday and Saturday both work but Saturday afternoon is ideal, search both dates and pick Saturday on the calendar. Enter your preferred start-time window and choose any formats you like. Shows that match the most preferences come first.
+On a phone, tap **Filters** for a full-screen search. Tap **View** to change layouts, fit two maps across, or turn on the heatmap. Open a map and choose **Zoom in** to pan around the selected seats.
 
-Use **Only show starts in this window** to require the time range. Formats filter results by default. Pick Dolby Cinema alone to include Dolby screenings with or without Infinity Vision certification. Enable **Include other formats as backups** to keep alternatives. Selecting Infinity Vision and RPX matches either one. A screening with both labels appears once and gets the same format credit as a screening with one. IMAX includes IMAX with Laser and IMAX 70mm.
+Open **Preferences** to set your search dates (up to 14 days). If Friday and Saturday both work but Saturday afternoon is ideal, search both dates and pick Saturday on the calendar. Enter your preferred start-time window and choose any formats you like. Shows that match the most preferences come first.
+
+Use **Only show starts in this window** to require the time range. Under **Theater experience**, choose **Include** and pick the screens and features you want. IMAX and Dolby Cinema are alternatives. Adding recliners requires them with either screen. A gray note lists features already included in every match.
+
+Switch to **Exclude** to rule out any listed feature, even in **Show next best available**. Excluding 3D skips RealD 3D too. Excluding IMAX also skips IMAX with Laser and IMAX 70mm. The number on **Apply** updates as you choose. **Clear all** removes both included and excluded choices when you apply.
 
 For a quieter showing, open **Advanced** and lower the maximum unavailable percentage. A seat can be held or blocked, so that number is only an estimate of how full the room will be.
+
+### How New York areas work
+
+MovieSeats combines nearby listings, checks each theater’s coordinates against the selected areas, and removes duplicate showtimes. The app skips distance scoring and nearest-first sorting in this mode. Missing coordinates, listing limits, or a theater without reserved seating can leave a venue out.
+
+The [Census Bureau boundaries](https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1) in `web/ny-areas.geojson` load only for area searches. The file contains New York features in longitude and latitude, simplified to 0.0002 degrees. The menu uses [borough names](https://portal.311.nyc.gov/article/?kanumber=KA-02877) for New York City.
 
 ## What the scores mean
 
 | Score | What goes into it |
 | --- | --- |
-| Seat | Distance from the center line and a target about 62% of the way back. For a group, we average the individual scores. |
+| Seat | Screen width in your field of view, vertical angle and distance from the center line when a room model matches. Otherwise, distance from the center line and your ideal row (default 62% back). For a group, we average the individual scores. |
 | Room | A starting value of 50, plus points for listed features such as premium formats, recliners, laser projection and sound. |
-| Match | Your weighted mix of seat position, room features, available space, travel distance and preferences. |
+| Match | Your weighted mix of seat position, room features, available space, travel distance and preferences. A split group gets a small penalty based on the gap between blocks. |
 
-The room score can't tell you whether a recliner is worn out or a screen has a bad sightline. Missing features get no bonus. The seat score uses relative positions within the chart, so it doesn't know the physical viewing angle. Use the heatmap to see how the estimate changes across the room.
+The room score can't tell you whether a recliner is worn out or a screen has a bad sightline. Missing features get no bonus. Use the heatmap to see how the estimate changes across the room.
+
+### Reading a seat map
+
+In the default previews, light gray seats are available, dark gray seats are unavailable and white seats mark your recommended group. Turn on the heatmap to compare seat quality across showings.
+
+Open a showing to see **Availability**. Light blue seats are available. A movie emblem or a gray × means unavailable. A white outline marks your recommended group. Wheelchair and companion symbols have a dark blue background when available and a dark gray background when unavailable. Hover or tap a seat to see its number and status.
+
+Choose **Seat quality** to see estimated scores. Green is excellent (85–100), lime is good (70–84), amber is fair (55–69) and coral is poor (below 55).
+
+The app draws these symbols locally. To add artwork for a release, update the title rules and drawing functions in `web/seat-icons.mjs`. The seat feed determines availability independently of the artwork.
+
+### Auditorium coverage
+
+The [local catalog](web/room-catalog.mjs) includes 450 rows across all 13 auditoriums at [AMC Lincoln Square](https://seatvp.com/cinemas/amc-lincoln-square-13) and all 25 at [AMC Empire](https://seatvp.com/cinemas/amc-empire-25). Open **Modeled view** on a seat map for the room's source. Each row has an estimated distance, horizontal viewing angle and vertical tilt at its center. These are third-party models. We haven't measured the rooms or collected audience ratings.
+
+MovieSeats favors a horizontal angle near 50° (60° for IMAX) and little vertical tilt. It adjusts each seat's score based on its position across the chart. The viewing angles shown are for the center of the row. We don't know the exact view from a side seat or whether a railing blocks the screen.
+
+We check the venue, room number, ordered row labels and seat count before using a model. Empire rooms 1 and 3 have documented alternate counts of 303 and 99 seats. The map flags these differences. The live chart always determines which seats are available.
+
+The IMAX profiles for [Farmingdale](https://premiumcinemaiq.com/venue/ua-farmingdale-stadium-10-and-imax-farmingdale), [Westbury](https://premiumcinemaiq.com/venue/ua-westbury-stadium-12-and-imax-westbury) and [Stony Brook](https://premiumcinemaiq.com/venue/amc-stony-brook-17-and-imax-stony-brook) have screen sizes and capacities only. They use **Layout estimate**, as do unmatched charts.
+
+The app loads the catalog into a separate IndexedDB store on first use or upgrade. If browser storage is unavailable, it uses the bundled records in memory. For layout estimates, set **Ideal row** to adjust scoring for this room. **Auto** restores the layout estimate. Opening a map stores a small auditorium profile in this browser’s IndexedDB with the theater, room identifier when available, layout fingerprint, row labels, relative depths, seat counts and ideal row. It excludes booking status and movie history. When a room identifier is missing, identical layouts at the same venue share a preference.
 
 ## Data and privacy
 
-- The Python server requests US showtimes and maps from Fandango's website endpoints. They can change, and some screenings don't have a usable map. Seatwise is independent of Fandango. Check the provider's terms before running a public service.
+- Both backends request US showtimes and maps from Fandango's website endpoints. They can change, and some screenings don't have a usable map. MovieSeats is independent of Fandango. Check the provider's terms before running a public service.
 - Listings are cached on the server for five minutes and seat maps for 45 seconds. The browser keeps checked maps on screen until you search or refresh. Open a map to see when it was checked. Refresh requests fresh maps in batches. Nothing is held or purchased here.
-- ZIP lookup uses Zippopotam.us. The optional location button uses OpenStreetMap's Nominatim to find a ZIP. Distances are from the ZIP center. The browser stores your last ZIP, radius, movie, saved screenings and layout settings locally.
-- Quick search recognizes simple phrases locally, such as “AMC, 3 seats, center, prefer recliners.” For free-form requests, set `OPENAI_API_KEY` in the server environment before starting it. You can also set `SEATWISE_MODEL`. With a key configured, submitting the quick search box sends that text to OpenAI. Review the filled filters before searching. Keep the server local, especially with a key configured.
+- ZIP lookup uses Zippopotam.us. The optional location button uses OpenStreetMap's Nominatim to find a ZIP. Distances are from the ZIP center. The browser saves your filters, custom zones, display settings and bookmarked screenings locally. Reloading fetches current listings and seat maps. Expired dates roll forward to today, and only choices that still apply to the movie and theaters are restored. **Reset** clears the search filters while keeping your ZIP, movie, bookmarks and display settings.
 
 ## Working on the code
 
-- [app.py](app.py) serves the site and streams completed maps as they arrive.
+- [worker/build.mjs](worker/build.mjs) bundles the hosted interface into `dist/`. Wrangler runs it before development and deployment.
+- [web/chat.js](web/chat.js) manages the conversation. [web/agent-session.js](web/agent-session.js) keeps the chat search separate from manual results. [web/seat-agent.mjs](web/seat-agent.mjs) verifies locations and seat arrangements.
+- [app.py](app.py) serves the optional Python version and streams completed maps as they arrive.
 - [cinema/](cinema/) handles location lookup, listings, map coordinates and seat adjacency.
 - [web/ranking.mjs](web/ranking.mjs) scores the groups. [web/maps.js](web/maps.js) draws them using the supplied seat coordinates and, when present, the original background in the expanded view.
 - [web/main.js](web/main.js) connects the filters, results and saved screenings.
@@ -61,7 +131,7 @@ Run the offline tests with Python and Node.js 22 or newer.
 
 ```sh
 python -m unittest discover -s tests -v
-node --test tests/*.mjs
+npm run check
 ```
 
 ## Credits

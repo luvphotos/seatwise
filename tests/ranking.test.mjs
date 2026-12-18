@@ -94,3 +94,57 @@ test("switching to a preset ignores the previous custom exclusions", () => {
     rank(show, map, { ...prefs, zone: "anywhere", cells: Array(192).fill(3) }),
   );
 });
+
+const center = { ...prefs, zone: "center", weights: [100, 0, 0, 0, 0] };
+function centerMap(available) {
+  const seats = Array.from({ length: 12 * 16 }, (_, i) => ({
+    id: String(i),
+    row: Math.floor(i / 16),
+    column: i % 16,
+    x: (i % 16) * 10,
+    width: 10,
+    height: 10,
+    status: available.flat().includes(i) ? "A" : "R",
+  }));
+  return prepare({
+    layout: { seats },
+    runs: available.map((run) => run.map(String)),
+  });
+}
+
+test("Center requires every seat inside the preview even with zero preference weight", () => {
+  const m = centerMap([
+    [99, 100, 101],
+    [7, 8],
+  ]);
+  assert.deepEqual(
+    rank(show, m, center).groups.map((g) => g.group.map((s) => s.id)),
+    [["100", "101"]],
+  );
+  assert.equal(rank(show, m, { ...center, party: 3 }), undefined);
+});
+
+test("off-center groups only appear on request, closest first, including on the same map", () => {
+  const m = centerMap([
+    [96, 97],
+    [98, 99],
+    [7, 8],
+  ]);
+  assert.equal(rank(show, m, center), undefined);
+  const alternative = rank(show, m, { ...center, allowOffCenter: true });
+  assert.equal(alternative.outsideCenter, true);
+  assert.deepEqual(
+    alternative.group.map((s) => s.id),
+    ["98", "99"],
+  );
+  assert.equal(rank(show, m, center), undefined);
+});
+
+test("center alternatives still respect group size, seat score, and excluded rows", () => {
+  const m = centerMap([[7, 8]]);
+  const alt = { ...center, allowOffCenter: true };
+  assert.ok(rank(show, m, alt));
+  for (const requirement of [{ skip: 1 }, { minSeat: 90 }, { party: 3 }]) {
+    assert.equal(rank(show, m, { ...alt, ...requirement }), undefined);
+  }
+});

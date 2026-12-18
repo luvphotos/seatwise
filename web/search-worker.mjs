@@ -1,0 +1,62 @@
+import { dates, listings } from "./listings.mjs";
+import { areaSearch } from "./area-search.mjs";
+async function get(path) {
+  const res = await fetch("/api/" + path);
+  if (!res.ok)
+    throw Error(
+      res.status === 422
+        ? "Check the ZIP code or try another area."
+        : "Listings are unavailable right now. Try again shortly.",
+    );
+  return res.json();
+}
+self.onmessage = async ({ data: key }) => {
+  try {
+    const { zip, radius, start, end, areas, local } = Object.fromEntries(
+      new URLSearchParams(key),
+    );
+    const days = dates(start, end);
+    if (areas) {
+      const boundaries = fetch("/ny-areas.geojson").then((res) => {
+        if (!res.ok) throw Error("Couldn’t load New York areas. Please retry.");
+        return res.json();
+      });
+      self.postMessage(
+        await areaSearch(
+          areas.split(","),
+          days,
+          local === "1",
+          boundaries,
+          get,
+        ),
+      );
+      return;
+    }
+    const queue = days.entries(),
+      results = [];
+    const place = get("place?zip=" + zip).then((p) => {
+      if (!p.places?.length) throw Error("Enter a valid US ZIP code.");
+      return p.places[0];
+    });
+    // Fetch the ZIP and up to four dates concurrently, keeping source order.
+    const load = async () => {
+      for (const [index, date] of queue) {
+        const [p, day] = await Promise.all([
+          place,
+          get("day?" + new URLSearchParams({ zip, radius, date })),
+        ]);
+        results[index] = listings(day, p, +radius, date);
+      }
+    };
+    const [p] = await Promise.all([
+      place,
+      ...Array.from({ length: Math.min(4, days.length) }, load),
+    ]);
+    self.postMessage({
+      place: p["place name"] + ", " + p["state abbreviation"] + " " + zip,
+      shows: results.flat(),
+    });
+  } catch (e) {
+    self.postMessage({ error: e.message });
+  }
+};

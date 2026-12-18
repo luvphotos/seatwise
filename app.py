@@ -1,13 +1,11 @@
-"""Seatwise local search server."""
+"""MovieSeats local search server. Hosted chat runs in worker/assistant.ts."""
 
 import json
-import os
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import date, timedelta
 from pathlib import Path
 from threading import Lock
 
-import requests
 from cachetools import TTLCache
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import StreamingResponse
@@ -73,6 +71,8 @@ def shows(
                         id=key,
                         name=theater["name"],
                         address=theater["address"],
+                        latitude=theater["latitude"],
+                        longitude=theater["longitude"],
                         miles=round(theater["distanceMiles"], 1),
                     )
         with lock:
@@ -81,7 +81,6 @@ def shows(
         return {
             "place": place["label"],
             "shows": list(options.values()),
-            "ai": bool(os.getenv("OPENAI_API_KEY")),
         }
     except ValueError as exc:
         raise HTTPException(422, "Check the ZIP code or try another area.") from exc
@@ -147,46 +146,6 @@ def maps(request: MapRequest):
     return StreamingResponse(
         stream(keys, request.refresh), media_type="application/x-ndjson"
     )
-
-
-class Prompt(BaseModel):
-    text: str = Field(min_length=1, max_length=600)
-    today: date
-
-
-@app.post("/api/assistant")
-def interpret(prompt: Prompt):
-    key = os.getenv("OPENAI_API_KEY")
-    if not key:
-        raise HTTPException(503, "Quick search needs an OpenAI API key.")
-    instructions = (
-        f"Today is {prompt.today}. Extract cinema search preferences from the user. "
-        "Return only a JSON object. Omit unspecified fields. Allowed fields: "
-        "movie (short title), zip (US), start and end (YYYY-MM-DD), earliest and latest "
-        "(HH:MM 24h), radius (miles 1-100), party (1-12 including user), "
-        "brand (AMC, Cinemark or Regal), formats (array of all requested formats such as Infinity Vision, IMAX, Dolby Cinema, RPX or Standard), "
-        "zone (center, back, anywhere), recline (prefer, require), crowd (maximum % unavailable)."
-    )
-    try:
-        result = requests.post(
-            "https://api.openai.com/v1/chat/completions",
-            headers={"Authorization": "Bearer " + key},
-            json={
-                "model": os.getenv("SEATWISE_MODEL", "gpt-4.1-mini"),
-                "response_format": {"type": "json_object"},
-                "messages": [
-                    {"role": "system", "content": instructions},
-                    {"role": "user", "content": prompt.text},
-                ],
-            },
-            timeout=20,
-        )
-        result.raise_for_status()
-        return json.loads(result.json()["choices"][0]["message"]["content"])
-    except (IndexError, ValueError, *UPSTREAM_ERRORS):
-        raise HTTPException(
-            502, "Couldn't read those preferences. Check the model or use the filters."
-        )
 
 
 app.mount("/", StaticFiles(directory=Path(__file__).parent / "web", html=True))

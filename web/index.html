@@ -3,13 +3,39 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="icon" href="data:," />
-    <title>Seatwise · Movie seat finder</title>
-    <script>
-      document.documentElement.dataset.theme =
-        localStorage.getItem("theme") || "dark";
-    </script>
-    <link rel="stylesheet" href="style.css" />
+    <title>MovieSeats · Find the best movie seats</title>
+    <meta
+      name="description"
+      content="Compare live seat maps and showtimes at nearby theaters. Find seats together before you buy tickets."
+    />
+    <link rel="canonical" href="https://movieseats.app/" />
+    <link rel="icon" type="image/png" href="/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="MovieSeats" />
+    <meta property="og:url" content="https://movieseats.app/" />
+    <meta
+      property="og:title"
+      content="MovieSeats · Find the best movie seats"
+    />
+    <meta
+      property="og:description"
+      content="Compare live seat maps and showtimes at nearby theaters. Find seats together before you buy tickets."
+    />
+    <meta
+      property="og:image"
+      content="https://movieseats.app/movieseats-share.jpg"
+    />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Two adjacent movie seats highlighted in blue above the MovieSeats logo."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="style.css?v=20261218-19" />
   </head>
   <body>
     <header>
@@ -20,7 +46,7 @@
             fill="white"
             d="M9 16V9Q9 6 12 6H22Q25 6 25 9V16H22V19H12V16ZM6 17H10V21H24V17H28V24H26V27H23V24H11V27H8V24H6Z"
           /></svg
-        >Seatwise
+        >MovieSeats
       </div>
       <nav>
         <button id="explore" class="active">
@@ -41,6 +67,17 @@
         </select>
       </label>
     </header>
+    <dialog id="phoneFilters" aria-label="Search filters"></dialog>
+    <dialog id="displaySheet" aria-labelledby="displayHeading">
+      <div class="line">
+        <h2 id="displayHeading">View options</h2>
+        <button class="icon" id="closeDisplay" aria-label="Close view options">
+          <i data-i="x"></i>
+        </button>
+      </div>
+      <div id="displaySlot"></div>
+      <button class="primary" id="displayDone">Done</button>
+    </dialog>
     <div class="shell">
       <aside id="panel">
         <form id="filters">
@@ -65,14 +102,46 @@
               aria-controls="priorities"
               aria-pressed="false"
             >
-              Priorities
+              Preferences
             </button>
             <button type="button" aria-controls="advanced" aria-pressed="false">
               Advanced
             </button>
           </div>
           <section id="basic" class="filterPage" aria-label="Search">
-            <div class="pair loc">
+            <div
+              class="segments"
+              id="locationMode"
+              role="group"
+              aria-label="Search by location"
+            >
+              <button
+                type="button"
+                id="zipMode"
+                class="active"
+                aria-pressed="true"
+              >
+                ZIP &amp; radius
+              </button>
+              <button
+                type="button"
+                id="areaMode"
+                aria-pressed="false"
+                aria-haspopup="dialog"
+              >
+                NY areas
+              </button>
+            </div>
+            <button
+              id="editAreas"
+              type="button"
+              class="pickTrigger"
+              aria-haspopup="dialog"
+              hidden
+            >
+              <span></span><i data-i="chevron-down"></i>
+            </button>
+            <div class="pair loc" id="zipFields">
               <label
                 >ZIP code
                 <div class="field">
@@ -106,26 +175,20 @@
             <label>Movie<select id="movie" required></select></label>
             <div class="filterGroup">
               <div class="line">
-                <b>Seats together</b>
+                <button type="button" id="groupButton" aria-haspopup="dialog">
+                  <b>Group seating</b><small id="arrangement"></small>
+                </button>
                 <div class="step">
                   <button type="button" id="minus" title="Fewer seats">−</button
                   ><output id="party">2</output
                   ><button type="button" id="plus" title="More seats">+</button>
                 </div>
               </div>
-              <div class="line">
-                <b>Where to sit</b
-                ><button type="button" class="link" id="draw">
-                  Draw zones
-                </button>
-              </div>
-              <div class="segments" id="zones">
-                <button type="button" data-zone="anywhere" class="active">
-                  Anywhere</button
-                ><button type="button" data-zone="center">Center</button
-                ><button type="button" data-zone="back">Back</button
-                ><button type="button" data-zone="aisle">Aisle</button>
-              </div>
+              <button type="button" id="draw" aria-haspopup="dialog">
+                <span>Where to sit<strong id="zoneName"></strong></span>
+                <span id="zoneMini" aria-hidden="true"></span>
+                <span aria-hidden="true">›</span>
+              </button>
             </div>
             <div class="filterGroup">
               <div class="line">
@@ -140,7 +203,7 @@
           <section
             id="priorities"
             class="filterPage"
-            aria-label="Priorities"
+            aria-label="Preferences"
             hidden
           >
             <div class="filterGroup dateRange">
@@ -175,41 +238,30 @@
                 <label>From<input type="time" id="earliest" /></label>
                 <label>To<input type="time" id="latest" /></label>
               </div>
+              <button
+                type="button"
+                id="clearPreferredFormats"
+                class="link"
+                hidden
+              ></button>
               <label class="strict" hidden
                 ><input type="checkbox" id="strictTime" />Only show starts in
                 this window</label
               >
             </div>
             <div class="filterGroup">
-              <div class="formatPicker">
-                <div class="line">
-                  <b>Screen formats</b
-                  ><button class="link" type="button" id="clearFormats" hidden>
-                    Clear all
-                  </button>
-                </div>
-                <p>Show any of the formats you pick. Leave blank for all.</p>
-                <div id="formats"></div>
-                <p id="missingFormats"></p>
-                <button
-                  type="button"
-                  class="link"
-                  id="moreFormats"
-                  aria-controls="formats"
-                  aria-expanded="false"
-                  hidden
-                >
-                  More formats
-                </button>
-              </div>
-              <label class="strict" hidden
-                ><input type="checkbox" id="includeBackups" />Include other
-                formats as backups</label
-              >
+              <button id="experience" type="button" aria-haspopup="dialog">
+                <span
+                  ><b>Theater experience</b
+                  ><strong id="experienceSummary">All experiences</strong
+                  ><small id="experienceCount"></small
+                ></span>
+                <i data-i="chevron-right"></i>
+              </button>
             </div>
             <p id="priorityHint" aria-live="polite"></p>
             <button type="button" id="clearPriority" class="link">
-              Clear priorities
+              Clear preferences
             </button>
           </section>
           <section
@@ -220,10 +272,9 @@
           >
             <h2>Seat requirements</h2>
             <label
-              >Recliners<select id="recline">
+              >Recliner ranking<select id="recline">
                 <option value="">No preference</option>
                 <option value="prefer">Prefer</option>
-                <option value="require">Require</option>
               </select></label
             >
             <label
@@ -264,6 +315,7 @@
             <div id="weights"></div>
           </section>
           <div class="submit">
+            <p id="filterError" role="alert"></p>
             <button class="primary" id="go">
               <i data-i="search"></i>Find seats
             </button>
@@ -293,27 +345,51 @@
       <main>
         <div id="movieInfo"></div>
         <div class="tools">
-          <button class="icon" id="toggle" title="Show or hide filters">
-            <i data-i="panel-left"></i><span class="mobile">Filters</span>
-          </button>
-          <div class="segments" id="views"></div>
-          <label id="density"
-            >Columns
-            <input type="range" min="1" max="6" value="3" id="cols" /><output
-              id="colVal"
-              >3</output
-            ></label
+          <button
+            class="icon"
+            id="toggle"
+            title="Show or hide filters"
+            aria-controls="panel"
           >
-          <button id="heat" title="Seat quality heatmap" class="icon">
-            <i data-i="flame"></i>
+            <i data-i="panel-left"></i
+            ><span class="mobile"
+              ><i data-i="sliders-horizontal"></i>Filters</span
+            >
           </button>
-          <select id="limit" aria-label="Results per page">
-            <option value="12">12 per page</option>
-            <option value="24">24 per page</option>
-            <option value="48">48 per page</option>
-            <option value="100">100 per page</option>
-            <option value="0" selected>Show all</option>
-          </select>
+          <div id="displayControls">
+            <h3 class="mobile">Layout</h3>
+            <div
+              class="segments"
+              id="views"
+              role="group"
+              aria-label="Layout"
+            ></div>
+            <label id="density"
+              >Columns
+              <input type="range" min="1" max="6" value="3" id="cols" /><output
+                id="colVal"
+                >3</output
+              ></label
+            >
+            <div id="phoneColumns" role="group" aria-label="Cards per row">
+              <b>Cards per row</b>
+              <div class="segments">
+                <button value="1">One</button><button value="2">Two</button>
+              </div>
+            </div>
+            <button id="heat" title="Seat quality heatmap" class="icon">
+              <i data-i="flame"></i
+              ><span class="mobile">Seat quality heatmap</span>
+            </button>
+            <label class="mobile" for="limitPicker">Results per page</label
+            ><select id="limit" aria-label="Results per page">
+              <option value="12">12 per page</option>
+              <option value="24">24 per page</option>
+              <option value="48">48 per page</option>
+              <option value="100">100 per page</option>
+              <option value="0" selected>Show all</option>
+            </select>
+          </div>
           <select id="sort" aria-label="Sort results">
             <option value="score">Best match</option>
             <option value="seat">Best seats</option>
@@ -322,13 +398,23 @@
             <option value="miles">Nearest</option>
             <option value="busy">Least crowded</option>
           </select>
+          <button
+            class="mobile"
+            id="viewOptions"
+            aria-haspopup="dialog"
+            aria-controls="displaySheet"
+          >
+            <i data-i="layout-grid"></i>View
+          </button>
+          <button id="compareNow" hidden></button>
         </div>
         <div class="line status">
           <div id="progress" role="status"></div>
-          <button class="link" id="refresh">
+          <button class="link" id="refresh" aria-label="Refresh seat maps">
             <i data-i="refresh-cw"></i>Refresh
           </button>
         </div>
+        <div id="alternatives" hidden></div>
         <div id="results"></div>
         <div class="bottom" id="more"></div>
         <footer>
@@ -347,6 +433,6 @@
       </div>
       <div id="content"></div>
     </dialog>
-    <script type="module" src="main.js"></script>
+    <script type="module" src="main.js?v=20261218-27"></script>
   </body>
 </html>
