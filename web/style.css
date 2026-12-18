@@ -3036,3 +3036,28 @@ main.agentActive > :not(#agentBoard,footer) {display:none!important}
 #agentResults .tail strong {overflow-wrap:anywhere}
 #agentResults .actions {justify-content:space-between}
 #agentBoard h2 {margin-right:auto}
+
+#shareSearch {
+  margin-left: auto;
+  flex: none;
+  gap: 8px;
+  padding: 0 15px;
+  min-height: 40px;
+  color: var(--blue);
+  background: var(--surface);
+  border: 1px solid var(--outline);
+  border-radius: 11px;
+}
+#shareSearch:hover { border-color: var(--blue); }
+#modal:has(.shareBox) { width: min(440px, 94vw); }
+.shareBox { display: grid; gap: 12px; min-width: 0; }
+.shareBox p, .shareBox small, .sharedNotice { color: var(--muted); line-height: 1.5; }
+.shareBox p { margin: 4px 0; }
+.shareBox .line > button { flex: 1; min-height: 44px; }
+#shareUrl { width: 100%; min-width: 0; }
+.sharedNotice { font-size: 13px; margin: 12px 0; }
+.sharedNotice a { white-space: nowrap; color: var(--blue); font-weight: 600; }
+@media (max-width: 780px) {
+  #shareSearch { padding: 0; width: 42px; height: 42px; align-self: flex-start; }
+  #shareSearch span { display: none; }
+}

@@ -1,3 +1,4 @@
+import { searchHash, sharedSearch } from "./share.mjs";
 import { initPickers, syncPickers } from "./pickers.js";
 import {
   experienceAllowed,
@@ -93,7 +94,17 @@ const day = (d) =>
   });
 const today = new Date().toLocaleDateString("sv-SE");
 const settingsKey = "movieseats.search.v1";
-let savedSearch = stored(settingsKey, {});
+let shared, shareError, appliedSearch;
+try {
+  shared = sharedSearch(location.hash, today);
+} catch (error) {
+  shareError = error.message;
+}
+const sharedTab = location.hash.startsWith("#search=");
+window.addEventListener("hashchange", () => {
+  if (sharedTab || location.hash.startsWith("#search=")) location.reload();
+});
+let savedSearch = shared ?? stored(settingsKey, {});
 const display = stored("movieseats.display.v1", {});
 const button = (id, label, svg, active = false) =>
   '<button type="button" class="icon ' +
@@ -165,7 +176,7 @@ for (const b of all("#views button")) {
 let catalog = [],
   zone = "anywhere",
   cells = Array(192).fill(0),
-  view = stored("view", "Grid"),
+  view = shared ? "Grid" : stored("view", "Grid"),
   heat = display.heat === true,
   page = 1,
   onlySaved = false;
@@ -552,8 +563,12 @@ async function listings(initial = false) {
       listingKey = k;
       listingTime = Date.now();
       // Reset or a preference edit can happen while the listings are in flight.
-      const previous = currentMovie();
+      const previous = initial && shared ? shared : currentMovie();
       const movies = populateMovies();
+      if (initial && shared && !movies.includes(shared.movie))
+        throw Error(
+          "The shared movie is no longer listed for these dates and locations.",
+        );
       const counts = new Map();
       for (const s of catalog)
         counts.set(s.movieTitle, (counts.get(s.movieTitle) || 0) + 1);
@@ -573,6 +588,24 @@ async function listings(initial = false) {
           t.checked = restored.theaters.includes(t.value);
         picks = restored.picks;
         updatePriority();
+        if (initial && shared) {
+          const restoredSearch = currentMovie();
+          for (const key of [
+            "brands",
+            "theaters",
+            "picks",
+            "excluded",
+            "preferredFormats",
+          ]) {
+            const actual =
+              restoredSearch[key] ??
+              (key === "excluded" ? excluded : preferredFormats);
+            if (shared[key].some((value) => !actual.includes(value)))
+              throw Error(
+                "A theater or format in this shared search is no longer available. Try adjusting the filters.",
+              );
+          }
+        }
         rememberFilters();
       }
       if (!movies.length)
@@ -751,7 +784,56 @@ function banner() {
     (s?.runtime
       ? "<span>" + icon("clock-3", 15) + esc(s.runtime) + "</span>"
       : "") +
-    "</div></div></div>";
+    '</div></div><button id="shareSearch" aria-label="Share search" title="Share search"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12 3v12m-5-7 5-5 5 5M5 12H3v9h18v-9h-2"/></svg><span>Share</span></button></div>';
+  $("shareSearch").onclick = shareResults;
+}
+function shareResults() {
+  const s = appliedSearch;
+  if (!s?.movie) return;
+  const url = new URL(location.pathname, location.origin);
+  url.hash = searchHash(s, $("sort").value);
+  const area = s.areas.length
+    ? s.areas.join(", ")
+    : s.zip + " · " + s.radius + " mi";
+  modal(
+    "Share search",
+    `<div class="shareBox">
+    <strong>${esc(title(s.movie))}</strong>
+    <div class="meta">${esc(area)} · ${day(s.start)}${s.end !== s.start ? " – " + day(s.end) : ""} · ${s.party} ${s.party === 1 ? "seat" : "seats"}</div>
+    <p>Anyone with this link can see your search area and applied filters. Seats are checked again when they open it.</p>
+    <input id="shareUrl" aria-label="Search link" readonly>
+    <div class="line"><button class="primary" id="copySearch">Copy link</button>${navigator.share ? '<button id="sendSearch">Share via…</button>' : ""}</div>
+    <small id="shareStatus" role="status"></small></div>`,
+  );
+  const input = $("shareUrl"),
+    status = $("shareStatus"),
+    copy = $("copySearch");
+  input.value = url.href;
+  input.onclick = () => input.select();
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(url.href);
+      copy.textContent = "Link copied";
+      status.textContent = "Ready to paste into a message.";
+    } catch {
+      input.focus();
+      input.select();
+      status.textContent =
+        "Select Copy on your device to copy the highlighted link.";
+    }
+  };
+  if ($("sendSearch"))
+    $("sendSearch").onclick = async () => {
+      try {
+        await navigator.share({
+          title: title(s.movie) + " · MovieSeats",
+          url: url.href,
+        });
+      } catch (e) {
+        if (e.name !== "AbortError")
+          status.textContent = "Use Copy link to share this search.";
+      }
+    };
 }
 async function search(refresh = false, initial = false, keepPanel = false) {
   clearTimeout(formatTimer);
@@ -797,6 +879,7 @@ async function search(refresh = false, initial = false, keepPanel = false) {
     updatePriority();
     activeShow = catalog.find((s) => s.movieTitle === $("movie").value);
     rememberFilters();
+    appliedSearch = structuredClone(savedSearch);
     if (!keepPanel && !initial && $("phoneFilters").open) {
       $("phoneFilters").close();
       scrollTo(0, 0);
@@ -817,7 +900,10 @@ async function search(refresh = false, initial = false, keepPanel = false) {
         if (m?.checked > Date.now() / 1000 - 45) maps.set(s.id, m);
       }
     banner();
-    await load(refresh, initial ? 18 : Math.min(60, Math.max(36, old.size)));
+    await load(
+      refresh,
+      initial ? (shared ? 36 : 18) : Math.min(60, Math.max(36, old.size)),
+    );
   } catch (e) {
     if (seq !== sequence) return;
     $("progress").textContent = e.message;
@@ -2279,7 +2365,7 @@ function rememberFilters() {
       .querySelector('.filterTabs [aria-pressed="true"]')
       ?.getAttribute("aria-controls"),
   };
-  save(settingsKey, savedSearch);
+  if (!sharedTab) save(settingsKey, savedSearch);
 }
 function rememberDisplay() {
   save("movieseats.display.v1", {
@@ -2314,7 +2400,11 @@ function restoreFilters() {
     if ([...$(id).options].some((o) => o.value === display[id]))
       $(id).value = display[id];
   }
-  document.body.classList.toggle("collapsed", display.collapsed === true);
+  if (shared) $("sort").value = shared.sort;
+  document.body.classList.toggle(
+    "collapsed",
+    !shared && display.collapsed === true,
+  );
   initFilters(savedSearch.customDates === true);
   if (["basic", "priorities", "advanced"].includes(section))
     showSection(section);
@@ -2341,4 +2431,18 @@ $("filters").addEventListener("click", (e) => {
     rememberFilters();
 });
 $("theaters").addEventListener("change", rememberFilters);
-search(false, true);
+if (sharedTab) {
+  const notice = document.createElement("div");
+  notice.className = "sharedNotice line";
+  notice.textContent =
+    shareError || "Shared search · Your saved filters are unchanged.";
+  const home = document.createElement("a");
+  home.href = location.pathname;
+  home.textContent = "My search";
+  notice.append(home);
+  $("movieInfo").before(notice);
+}
+if (shareError)
+  $("progress").textContent =
+    "Choose My search or set new filters to continue.";
+else search(false, true);
