@@ -1,3 +1,4 @@
+import { venueSlug } from "./theater-guide.mjs";
 import { discover, featured, topFormats } from "./discovery.mjs";
 import { stored, save } from "./settings.mjs";
 
@@ -119,8 +120,7 @@ export function createHome({
     generation = 0,
     loadedAt = 0,
     controller,
-    allMovies = false,
-    allVenues = false;
+    allMovies = false;
   const name = (movie) => esc(title(movie.title));
   const tags = (labels) =>
     labels
@@ -304,7 +304,7 @@ export function createHome({
   }
   new ResizeObserver(fit).observe(root);
   function theaters() {
-    const list = current.theaters.slice(0, allVenues ? undefined : 3);
+    const list = current.theaters.slice(0, 3);
     $("venues").innerHTML = list
       .map(
         (t, i) => `<button data-venue="${i}">
@@ -314,22 +314,11 @@ export function createHome({
     </button>`,
       )
       .join("");
-    $("allVenues").hidden = current.theaters.length <= 3;
-    $("allVenues").textContent = allVenues ? "Show less" : "View all";
     $("venues").onclick = (e) => {
       const b = e.target.closest("[data-venue]");
       if (!b) return;
       const t = list[+b.dataset.venue];
-      const films = discover(t.shows).movies;
-      modal(
-        t.name,
-        `<p>${esc(t.address)}</p><div id="venueFilms">${films.map((m) => `<button><strong>${name(m)}</strong><small>${plural(m.count, "showtime")}</small>${icon("chevron-right")}</button>`).join("")}</div>`,
-      );
-      $("venueFilms")
-        .querySelectorAll("button")
-        .forEach(
-          (btn, i) => (btn.onclick = () => find(films[i].title, t.name)),
-        );
+      location.hash = "theaters/" + venueSlug(t.name, t.address);
     };
   }
   function schedule() {
@@ -475,10 +464,7 @@ export function createHome({
     theaters();
     $("filmWeek").hidden = range === "7 days";
     $("filmWeek").onclick = () => refresh("7 days", "filmChart");
-    $("allVenues").onclick = () => {
-      allVenues = !allVenues;
-      theaters();
-    };
+    $("allVenues").onclick = () => { location.hash = "theaters"; };
   }
   // A quiet refresh keeps the page as it is until the new listings arrive.
   async function refresh(next = range, anchor, quiet = false) {
@@ -560,14 +546,6 @@ export function createHome({
   $("homeDays").onclick = (e) => {
     if (e.target.closest("button")) refresh(e.target.textContent);
   };
-  $("theaterLink").onclick = (e) => {
-    if (root.hidden) return;
-    e.preventDefault();
-    const go = () => refresh(range, "nearbyVenues");
-    if ($("nearbyVenues")) $("nearbyVenues").scrollIntoView();
-    else if (located()) go();
-    else askLocation(go);
-  };
   // Swipe between the featured movies.
   let startX, startY;
   $("spotlight").addEventListener(
@@ -581,7 +559,7 @@ export function createHome({
     if (slides?.length > 1 && Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(clientY - startY))
       turn(dx < 0 ? 1 : -1);
   });
-  refresh(range, location.hash === "#theaters" ? "nearbyVenues" : null);
+  refresh();
   return {
     refresh: () => refresh(),
     stop() {

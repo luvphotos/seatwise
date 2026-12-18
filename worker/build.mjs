@@ -16,7 +16,7 @@ const targets = {
 await Promise.all([
   build({
     ...targets,
-    entryPoints: ["web/main.js", "web/theme.js", "web/style.css", "web/home.css"],
+    entryPoints: ["web/main.js", "web/theme.js", "web/style.css", "web/home.css", "web/theaters.css"],
     outdir: dir,
   }),
   build({

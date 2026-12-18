@@ -1,3 +1,4 @@
+import { createTheaters } from "./theaters.js";
 import { createHome } from "./home.js";
 import { initSettings, openUnder } from "./settings-box.js";
 import { hasOpenCaptions } from "./listings.mjs";
@@ -2739,7 +2740,7 @@ function enterSearch(saved, selection) {
   $("home").hidden = true;
   shell.hidden = false;
   $("homeLink").removeAttribute("aria-current");
-  $("theaterLink").onclick = null;
+  $("theaterLink").removeAttribute("aria-current");
   $("explore").classList.toggle("active", !saved);
   $("saved").classList.toggle("active", saved);
   history.pushState(null, "", location.pathname + (saved ? "#saved" : "#explore"));
@@ -2786,15 +2787,17 @@ async function checkShowing(show, signal) {
 if (!sharedTab && !["#explore", "#saved"].includes(location.hash)) {
   document.body.classList.add("browsing");
   $("home").hidden = false;
-  $("homeLink").setAttribute("aria-current", "page");
-  homepage = createHome({
+  const inDirectory = /^#theaters(?:\/|$)/.test(location.hash);
+  $(inDirectory ? "theaterLink" : "homeLink").setAttribute("aria-current", "page");
+  const createPage = inDirectory ? createTheaters : createHome;
+  homepage = createPage({
     icon, esc, title, today, modal, inspect, checkShowing, groupLabel,
     located: () => located, askLocation: openPlace, captionAllowed, choose: (selection) => enterSearch(false, selection),
     locationName: () => areas.length ? areaLabel(areas) : $("zip").value,
     party: () => +$("party").value,
     load: async (start, end) => {
       const query = listingQuery({areas, zip: $("zip").value, radius: $("radius").value, start, end});
-      const data = hosted || areas.length ? await loadDays(query + "&wide=1") : await (await api("shows?" + query)).json();
+      const data = hosted || areas.length ? await loadDays(query + (inDirectory ? "&guide=1" : "&wide=1")) : await (await api("shows?" + query)).json();
       if (located) notePlace(data.place);
       return data;
     },
@@ -2808,5 +2811,6 @@ if (!sharedTab && !["#explore", "#saved"].includes(location.hash)) {
       stored("searchMode", "filters") === "ai") openAi();
 }
 window.addEventListener("popstate", () => {
+  if (onHome() && homepage?.navigate && /^#theaters(?:\/|$)/.test(location.hash)) return homepage.navigate();
   if (!sharedTab && !location.hash.startsWith("#search=")) location.reload();
 });
