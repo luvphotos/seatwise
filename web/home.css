@@ -139,10 +139,22 @@ body.browsing #quick {
 #heroArt .emblem {
   object-position: 50% 34%;
 }
-#heroArt .coverPoster {
-  inset: 20px 0 auto;
-  height: 72%;
+/* No wide artwork: the poster over a soft copy of itself. */
+.coverPoster img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(40px) brightness(0.6);
+  scale: 1.15;
+}
+.coverPoster img + img {
+  inset: 24px 0 auto;
+  height: 74%;
   object-fit: contain;
+  filter: drop-shadow(0 18px 40px #000a);
+  scale: none;
 }
 #heroArt::after {
   content: "";
@@ -236,9 +248,13 @@ body.browsing #quick {
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
-.formats .format + .format {
-  padding-left: 14px;
-  border-left: 1px solid #ffffff40;
+.format small {
+  color: var(--muted);
+  font-size: 0.8em;
+  font-weight: 600;
+}
+#heroText .format small {
+  color: #d3d2cf;
 }
 .scores {
   display: flex;
@@ -649,8 +665,9 @@ body.browsing #quick {
   #heroArt .emblem {
     object-position: 52% 40%;
   }
-  #heroArt .coverPoster {
-    height: 56%;
+  .coverPoster img + img {
+    inset: 18px 0 auto;
+    height: 66%;
   }
   #heroText {
     grid-template-columns: minmax(0, 1fr);
@@ -778,6 +795,10 @@ body.browsing #quick {
   }
 }
 @media (min-width: 781px) {
+  .formats .format + .format {
+    padding-left: 14px;
+    border-left: 1px solid #ffffff40;
+  }
   body.browsing #quick {
     width: auto;
     min-width: 114px;

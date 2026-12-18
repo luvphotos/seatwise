@@ -1,5 +1,6 @@
 import { dates, listings } from "./listings.mjs";
 import { areaSearch } from "./area-search.mjs";
+import { formatDistances } from "./discovery.mjs";
 async function get(path) {
   const res = await fetch("/api/" + path);
   if (!res.ok)
@@ -12,7 +13,7 @@ async function get(path) {
 }
 self.onmessage = async ({ data: key }) => {
   try {
-    const { zip, radius, start, end, areas, local } = Object.fromEntries(
+    const { zip, radius, start, end, areas, local, wide } = Object.fromEntries(
       new URLSearchParams(key),
     );
     const days = dates(start, end);
@@ -33,7 +34,8 @@ self.onmessage = async ({ data: key }) => {
       return;
     }
     const queue = days.entries(),
-      results = [];
+      results = [],
+      wider = [];
     const place = get("place?zip=" + zip).then((p) => {
       if (!p.places?.length) throw Error("Enter a valid US ZIP code.");
       return p.places[0];
@@ -46,6 +48,10 @@ self.onmessage = async ({ data: key }) => {
           get("day?" + new URLSearchParams({ zip, radius, date })),
         ]);
         results[index] = listings(day, p, +radius, date);
+        // The same response covers at least 25 miles. Home names a movie's
+        // best screen even when it's outside the chosen radius.
+        if (wide)
+          wider[index] = listings(day, p, Math.max(25, +radius), date);
       }
     };
     const [p] = await Promise.all([
@@ -55,6 +61,7 @@ self.onmessage = async ({ data: key }) => {
     self.postMessage({
       place: p["place name"] + ", " + p["state abbreviation"] + " " + zip,
       shows: results.flat(),
+      ...(wide ? { formatMiles: formatDistances(wider.flat()) } : {}),
     });
   } catch (e) {
     self.postMessage({ error: e.message });

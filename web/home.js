@@ -1,24 +1,31 @@
-import { discover, isPremiumFormat } from "./discovery.mjs";
+import { discover, featured, topFormats } from "./discovery.mjs";
 import { stored, save } from "./settings.mjs";
 
-// Editorial selections. Only show a feature if the exact release is listed.
+// Wide artwork for the big cards. Movies without any use their poster.
 // `frame` names the crop and title style in home.css. Each picture keeps its
 // subject clear of the words along the bottom.
-const features = [
+const artwork = new Map([
   [
     "Avengers: Doomsday",
-    "https://lumiere-a.akamaihd.net/v1/images/g_disneymovies_avengers_doomsday_12_917b0588.jpeg",
-    "irVNGjRFZGk",
-    "figure",
+    [
+      "https://lumiere-a.akamaihd.net/v1/images/g_disneymovies_avengers_doomsday_12_917b0588.jpeg",
+      "irVNGjRFZGk",
+      "figure",
+    ],
   ],
-  ["Dune: Part Three", "/dune-standoff.webp", "uJqaGLmZpGo", "standoff"],
+  [
+    "Dune: Part Three",
+    ["/dune-standoff.webp", "uJqaGLmZpGo", "standoff"],
+  ],
   [
     "The Hunger Games: Sunrise on the Reaping",
-    "https://hungergames.movie/assets/img/film/sotr/loading-desktop-sotr-v2.jpg",
-    "fS35YSjopjE",
-    "emblem",
+    [
+      "https://hungergames.movie/assets/img/film/sotr/loading-desktop-sotr-v2.jpg",
+      "fS35YSjopjE",
+      "emblem",
+    ],
   ],
-];
+]);
 // Dated snapshots, never inferred from seat occupancy or age ratings. Each row
 // holds the Rotten Tomatoes page, its Tomatometer and Popcornmeter, then the
 // Metacritic page and Metascore. Check the release year on both pages: older
@@ -71,23 +78,9 @@ function scores(movie, full = false) {
     meta > 60 ? "good" : meta >= 40 ? "mixed" : "low",
   )}</div>`;
 }
-// Only premium formats, the biggest draws first. A movie without one shows none.
-const formatRank = (f) =>
-  f === "IMAX 70mm" || f === "Infinity Vision"
-    ? 0
-    : /IMAX|Dolby Cinema/.test(f)
-      ? 1
-      : /^(XL at AMC|PRIME|RPX|ScreenX|4DX|Cinemark XD|BTX)/.test(f)
-        ? 2
-        : 3;
-const bestFormats = (movie, limit) =>
-  movie.formats
-    .filter(isPremiumFormat)
-    .filter((f, _, all) => f !== "IMAX" || !all.some((o) => /^IMAX /.test(o)))
-    .sort((a, b) => formatRank(a) - formatRank(b))
-    .slice(0, limit)
-    .map((f) => `<span class="format" data-format="${f.replace(/["<>&]/g, "")}">${f.replace(/["<>&]/g, "")}</span>`)
-    .join("");
+const escaped = (s) => s.replace(/["<>&]/g, "");
+const poster600 = (movie) =>
+  poster(movie).replace("/ImageRenderer/300/", "/ImageRenderer/600/");
 
 export function createHome({
   icon,
@@ -124,6 +117,7 @@ export function createHome({
     slides,
     slide = 0,
     generation = 0,
+    loadedAt = 0,
     controller,
     allMovies = false,
     allVenues = false;
@@ -140,6 +134,24 @@ export function createHome({
       .filter(Boolean)
       .map(esc)
       .join(" &nbsp;·&nbsp; ");
+  // Names the best screens for a movie, including ones past the chosen radius.
+  // Those carry their distance, because Find seats won't reach them.
+  function bestFormats(m, limit) {
+    const near = m.formats,
+      wider = data.formatMiles?.[m.title] ?? {};
+    return topFormats([...new Set([...near, ...Object.keys(wider)])])
+      .slice(0, limit)
+      .map((f) => {
+        const away =
+          located() && !near.includes(f)
+            ? ` <small>${Math.round(wider[f])} mi away</small>`
+            : "";
+        return `<span class="format" data-format="${escaped(f)}">${escaped(f)}${away}</span>`;
+      })
+      .join("");
+  }
+  const cover = (m) =>
+    `<div class="coverPoster">${`<img src="${esc(poster600(m))}" alt="">`.repeat(2)}</div>`;
   function find(movie, theater) {
     if (!located())
       return askLocation(async () => {
@@ -162,10 +174,8 @@ export function createHome({
     $("spotlight").innerHTML = `
       <div id="heroArt" aria-hidden="true">${slides
         .map(([m, art, , frame]) => {
-          const src = art || esc(poster(m));
-          return src
-            ? `<img class="${art ? frame : "coverPoster"}" src="${src}" data-poster="${esc(poster(m))}" alt="">`
-            : "<i></i>";
+          if (art) return `<img class="${frame}" src="${art}" alt="">`;
+          return poster(m) ? cover(m) : "<i></i>";
         })
         .join("")}</div>
       ${
@@ -396,15 +406,13 @@ export function createHome({
     };
   }
   function show() {
-    const { movies } = current;
-    slides = features
-      .map(([key, ...rest]) => [
-        movies.find((m) => release(m.title) === key),
-        ...rest,
-      ])
-      .filter(([m]) => m);
-    if (!slides.length) slides = movies.slice(0, 3).map((m) => [m]);
-    slide = 0;
+    const shown = slides?.[slide][0].title;
+    const art = (m) => artwork.get(release(m.title));
+    slides = featured(current.movies, art).map((m) => [m, ...(art(m) ?? [])]);
+    slide = Math.max(
+      0,
+      slides.findIndex(([m]) => m.title === shown),
+    );
     // Theaters and showtimes mean nothing until we know where the visitor is.
     const near = located();
     $("homeDays").hidden = !near;
@@ -446,11 +454,52 @@ export function createHome({
       theaters();
     };
   }
-  async function refresh(next = range, anchor) {
+  // A quiet refresh keeps the page as it is until the new listings arrive.
+  async function refresh(next = range, anchor, quiet = false) {
     controller?.abort();
     controller = new AbortController();
     const run = ++generation;
     range = next;
+    if (!quiet) loading();
+    try {
+      const result = await load(...ranges[range]);
+      if (run !== generation) return;
+      const found = discover(result.shows.filter(captionAllowed));
+      if (!found.movies.length)
+        throw Error("No screenings listed. Try a different day or area.");
+      data = result;
+      current = found;
+      loadedAt = Date.now();
+      show();
+      $("spotlight").inert = false;
+      $("homeTools").hidden = false;
+      if (anchor) $(anchor)?.scrollIntoView();
+    } catch (error) {
+      if (run !== generation || quiet) return;
+      $("spotlight").hidden = true;
+      $("watchShelf").hidden = true;
+      $("homeContent").innerHTML =
+        `<div class="homeLoading" role="alert">${esc(error.message)} <button id="homeRetry">Retry</button><button id="homeArea">Change location</button></div>`;
+      $("homeRetry").onclick = () => refresh();
+      $("homeArea").onclick = () => askLocation(() => refresh());
+    }
+  }
+  // Coming back to the tab brings in new listings, unless the visitor is in
+  // the middle of something. A new day starts the page over.
+  function freshen() {
+    if (
+      document.hidden ||
+      !loadedAt ||
+      document.querySelector("dialog[open]") ||
+      $("nextFilm")?.disabled ||
+      $("homeQuery").value
+    )
+      return;
+    if (new Date().toLocaleDateString("sv-SE") !== today) location.reload();
+    else if (Date.now() - loadedAt > 600000) refresh(range, null, true);
+  }
+  document.addEventListener("visibilitychange", freshen);
+  function loading() {
     // Keep the last hero on screen, but not clickable, while new days load.
     $("spotlight").hidden = false;
     $("spotlight").inert = true;
@@ -459,26 +508,6 @@ export function createHome({
       b.setAttribute("aria-pressed", b.textContent === range);
     $("homeContent").innerHTML =
       '<div class="homeLoading" role="status">Finding movies…</div>';
-    try {
-      const result = await load(...ranges[range]);
-      if (run !== generation) return;
-      data = result;
-      current = discover(data.shows.filter(captionAllowed));
-      if (!current.movies.length)
-        throw Error("No screenings listed. Try a different day or area.");
-      show();
-      $("spotlight").inert = false;
-      $("homeTools").hidden = false;
-      if (anchor) $(anchor)?.scrollIntoView();
-    } catch (error) {
-      if (run !== generation) return;
-      $("spotlight").hidden = true;
-      $("watchShelf").hidden = true;
-      $("homeContent").innerHTML =
-        `<div class="homeLoading" role="alert">${esc(error.message)} <button id="homeRetry">Retry</button><button id="homeArea">Change location</button></div>`;
-      $("homeRetry").onclick = () => refresh();
-      $("homeArea").onclick = () => askLocation(() => refresh());
-    }
   }
   root.innerHTML = `<section id="spotlight" aria-label="Featured movies"></section>
     <div id="watchShelf" hidden></div>
@@ -495,14 +524,11 @@ export function createHome({
       const img = e.target;
       if (!(img instanceof HTMLImageElement)) return;
       // If a film's site drops its artwork, show the poster instead.
-      const spare = img.dataset.poster;
-      if (spare && img.getAttribute("src") !== spare) {
-        img.className = img.className.replace(/^\w+/, "coverPoster");
-        img.src = spare;
-        const i = [...img.parentElement.children].indexOf(img);
-        slides[i][3] = "";
-        if (i === slide) $("spotlight").dataset.frame = "";
-      } else img.hidden = true;
+      const i = [...($("heroArt")?.children ?? [])].indexOf(img);
+      if (i < 0 || !poster(slides[i][0])) return (img.hidden = true);
+      img.outerHTML = cover(slides[i][0]);
+      slides[i][3] = "";
+      spotlight();
     },
     true,
   );
@@ -536,6 +562,7 @@ export function createHome({
     stop() {
       generation++;
       controller.abort();
+      document.removeEventListener("visibilitychange", freshen);
       root.replaceChildren();
     },
   };

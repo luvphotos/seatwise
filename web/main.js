@@ -2801,7 +2801,7 @@ if (!sharedTab && !["#explore", "#saved"].includes(location.hash)) {
     party: () => +$("party").value,
     load: async (start, end) => {
       const query = listingQuery({areas, zip: $("zip").value, radius: $("radius").value, start, end});
-      const data = hosted || areas.length ? await loadDays(query) : await (await api("shows?" + query)).json();
+      const data = hosted || areas.length ? await loadDays(query + "&wide=1") : await (await api("shows?" + query)).json();
       if (located) notePlace(data.place);
       return data;
     },

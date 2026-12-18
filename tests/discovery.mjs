@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { discover, isImax70, isPremiumFormat } from "../web/discovery.mjs";
+import {
+  discover,
+  featured,
+  formatDistances,
+  isImax70,
+  isPremiumFormat,
+  topFormats,
+} from "../web/discovery.mjs";
 
 let next = 0;
 const show = (fields) => ({
@@ -170,4 +177,34 @@ test("missing and odd fields never invent data or throw", () => {
   assert.deepEqual(theaters[0].formats, []);
   assert.deepEqual(imax, []);
   assert.deepEqual(discover(undefined), { movies: [], theaters: [], imax: [] });
+});
+
+test("top formats keep the best of each kind and drop theater brands", () => {
+  assert.deepEqual(
+    topFormats(["PRIME at AMC", "IMAX", "IMAX with Laser", "70mm", "IMAX 70mm", "Dolby Cinema"]),
+    ["IMAX 70mm", "Dolby Cinema"],
+  );
+  assert.deepEqual(topFormats(["IMAX with Laser", "IMAX", "RPX"]), ["IMAX with Laser"]);
+  assert.deepEqual(
+    topFormats(["XL at AMC", "Dolby Cinema", "Infinity Vision"]),
+    ["Infinity Vision", "Dolby Cinema"],
+  );
+  assert.deepEqual(topFormats(["4DX", "RPX", "PRIME at AMC"]), ["PRIME at AMC", "4DX"]);
+  assert.deepEqual(topFormats(["Standard", "Laser projection", "35mm"]), []);
+});
+
+test("format distances keep the nearest premium screen", () => {
+  const dune = { movieTitle: "Dune: Part Three", formats: ["IMAX 70mm", "Standard"] };
+  assert.deepEqual(
+    formatDistances([show({ ...dune, miles: 9 }), show({ ...dune, miles: 7.2 }), show({ ...dune, miles: 12 })]),
+    { "Dune: Part Three": { "IMAX 70mm": 7.2 } },
+  );
+});
+
+test("featured movies follow showtimes and add popular ones with artwork", () => {
+  const list = "ABCDEFGHIJ".split("").map((title) => ({ title }));
+  const pick = (art) => featured(list, (m) => art.includes(m.title)).map((m) => m.title).join("");
+  assert.equal(pick(""), "ABC");
+  assert.equal(pick("AFI"), "ABCF");
+  assert.equal(pick("DEFGH"), "ABCDE");
 });

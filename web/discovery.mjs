@@ -31,6 +31,53 @@ const PREMIUM = new Set([
 
 export const isPremiumFormat = (label) => PREMIUM.has(label);
 
+// The best version of each kind of screen, biggest draw first. IMAX 70mm
+// stands in for every other IMAX and for plain 70mm. Theater brands such as
+// PRIME or RPX only appear when a movie has none of the above.
+const HOUSE = [
+  "XL at AMC",
+  "PRIME at AMC",
+  "Cinemark XD",
+  "RPX",
+  "XPlus",
+  "BTX",
+  "APEX",
+  "ACX",
+  "LOOK PX",
+  "HDR by Barco",
+];
+const MOTION = ["ScreenX", "4DX", "MX4D", "D-BOX"];
+export function topFormats(labels) {
+  const best = (names) => names.find((name) => labels.includes(name));
+  const imax = best(["IMAX 70mm", "IMAX with Laser", "IMAX"]);
+  const film = imax === "IMAX 70mm";
+  const top = [
+    film && imax,
+    best(["Infinity Vision"]),
+    !film && imax,
+    best(["Dolby Cinema"]),
+    !film && best(["70mm"]),
+  ].filter(Boolean);
+  return top.length ? top : [best(HOUSE), best(MOTION)].filter(Boolean);
+}
+
+// The distance to each movie's nearest premium screens: title -> label -> miles.
+export function formatDistances(shows) {
+  const out = {};
+  for (const show of shows) {
+    const movie = (out[show.movieTitle] ??= {});
+    for (const label of labelsOf(show))
+      if (isPremiumFormat(label) && !(movie[label] <= show.miles))
+        movie[label] = show.miles;
+  }
+  return out;
+}
+
+// The big cards: the movies with the most showtimes, plus other popular ones
+// that have wide artwork. `movies` is already sorted by showtimes.
+export const featured = (movies, hasArt) =>
+  movies.filter((m, i) => i < 3 || (i < 8 && hasArt(m))).slice(0, 5);
+
 const text = (value) => (typeof value === "string" ? value.trim() : "");
 const number = (value) =>
   typeof value === "number" && Number.isFinite(value) ? value : null;
