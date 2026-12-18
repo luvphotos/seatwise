@@ -9,7 +9,7 @@ const maxTokens = 16000;
 // One chat message can take several model calls: look up showtimes, check
 // seats, review, pick results. The browser runs the tools between calls.
 export const maxSteps = 8;
-export const limits = { perMinute: 20, perDay: 100, perMonth: 1000 };
+export const limits = { perMinute: 20, perDay: 500, perMonth: 5000 };
 const maxBody = 160_000;
 
 export interface AssistantEnv {
