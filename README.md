@@ -54,7 +54,7 @@ Sending a message shares the request, recent chat, search settings and the cards
 
 For your own deployment, set the Worker secret with `npx wrangler secret put ANTHROPIC_API_KEY`. Use a dedicated key and keep it out of browser code and source control. The Worker allows 20 model calls per IP per minute, 500 per UTC day and 5,000 per UTC month across the site. Each tool step is one call, so one chat message can use several. Calls count before the provider responds. The Worker uses the official Anthropic SDK with one retry and prompt caching for the system prompt and tools. These are request limits, not a billing guarantee.
 
-Run `npm ci` and `npm run check`, then `npm run dev` to test the Worker locally. Check the custom domain in [wrangler.jsonc](wrangler.jsonc) before running `npm run deploy`. The Worker keeps its original Cloudflare service name so deployments update the existing site.
+Run `npm ci` and `npm run check`, then `npm run dev` to test the Worker locally. Check the custom domain in [wrangler.jsonc](wrangler.jsonc), then deploy from your own computer with `./scripts/deploy.sh`. It runs the checks, deploys, and confirms the live site and Quick search respond. It uses `CLOUDFLARE_API_TOKEN` from the environment or `~/.seatwise-secrets`, or else your `npx wrangler login`. The Worker keeps its original Cloudflare service name so deployments update the existing site.
 
 ## Try a search
 
