@@ -3036,3 +3036,59 @@ main.agentActive > :not(#agentBoard,footer) {display:none!important}
 #agentResults .tail strong {overflow-wrap:anywhere}
 #agentResults .actions {justify-content:space-between}
 #agentBoard h2 {margin-right:auto}
+
+#shareSearch {
+  margin-left: auto;
+  flex: none;
+  gap: 8px;
+  padding: 0 15px;
+  min-height: 40px;
+  color: var(--blue);
+  background: var(--surface);
+  border: 1px solid var(--outline);
+  border-radius: 11px;
+}
+#shareSearch:hover { border-color: var(--blue); }
+#modal:has(.shareBox) { width: min(440px, 94vw); }
+.shareBox { display: grid; gap: 12px; min-width: 0; }
+.shareBox p, .shareBox small, .sharedNotice { color: var(--muted); line-height: 1.5; }
+.shareBox p { margin: 4px 0; }
+.shareBox .line > button { flex: 1; min-height: 44px; }
+#shareUrl { width: 100%; min-width: 0; }
+.sharedNotice { font-size: 13px; margin: 12px 0; }
+.sharedNotice a { white-space: nowrap; color: var(--blue); font-weight: 600; }
+@media (max-width: 780px) {
+  #shareSearch { padding: 0; width: 42px; height: 42px; align-self: flex-start; }
+  #shareSearch span { display: none; }
+}
+
+#checks label:has(#hideOpenCaptions) {
+  justify-content: space-between;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+}
+#filters #checks #hideOpenCaptions {
+  appearance: none;
+  order: 1;
+  width: 42px;
+  height: 24px;
+  min-height: 0;
+  margin: 0;
+  padding: 3px;
+  background: var(--muted);
+  border: none;
+  border-radius: 20px;
+  cursor: pointer;
+}
+#filters #checks #hideOpenCaptions:checked { background: var(--action); }
+#hideOpenCaptions::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #0003;
+}
+#hideOpenCaptions:checked::before { transform: translateX(18px); }
