@@ -1,11 +1,15 @@
 // The Worker sends one JSON object per line: parts of Claude's reply while it
 // is being written, then the finished message or a problem.
+const dropped = "The connection dropped. Try again.";
 export async function readReply(res, onPart) {
   if (!res.headers.get("content-type")?.includes("ndjson")) return res.json();
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   for (;;) {
-    const { value, done } = await reader.read();
+    const { value, done } = await reader.read().catch((error) => {
+      // Browsers only say "network error". Stopping on purpose stays as it is.
+      throw error.name === "AbortError" ? error : Error(dropped);
+    });
     if (done) break;
     buffer += value;
     const lines = buffer.split("\n");
@@ -17,7 +21,7 @@ export async function readReply(res, onPart) {
       else return item;
     }
   }
-  throw Error("The connection dropped. Try again.");
+  throw Error(dropped);
 }
 
 // Read the picks and the reply so far out of unfinished show_results input.

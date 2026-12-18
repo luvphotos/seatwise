@@ -25,6 +25,12 @@ test("lines split across chunks still arrive whole", async () => {
   assert.equal(message.stop_reason, "end_turn");
   await assert.rejects(readReply(stream('{"detail":"Busy.","code":"busy"}\n')), /Busy\./);
   await assert.rejects(readReply(stream('{"part":"a"}\n')), /connection dropped/);
+  const broken = (error) =>
+    new Response(new ReadableStream({ start: (c) => c.error(error) }), {
+      headers: { "Content-Type": "application/x-ndjson" },
+    });
+  await assert.rejects(readReply(broken(TypeError("network error"))), /connection dropped/);
+  await assert.rejects(readReply(broken(new DOMException("Stopped", "AbortError"))), { name: "AbortError" });
   // A Worker from before streaming answers with plain JSON.
   assert.deepEqual(await readReply(Response.json({ content: [1] })), { content: [1] });
 });
