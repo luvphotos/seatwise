@@ -178,12 +178,12 @@ header {
   top: 0;
   z-index: 6;
   background: var(--surface);
-  height: 68px;
+  height: 56px;
   border-bottom: 1px solid var(--line);
   padding: 0 28px;
 }
 .logo {
-  font-size: 23px;
+  font-size: 21px;
   font-weight: 750;
   letter-spacing: -1.1px;
   display: flex;
@@ -238,8 +238,8 @@ aside {
   border-right: 1px solid var(--line);
   background: var(--surface);
   position: sticky;
-  top: 68px;
-  height: calc(100dvh - 68px);
+  top: 56px;
+  height: calc(100dvh - 56px);
   overflow: auto;
 }
 form {
@@ -3328,11 +3328,11 @@ button:disabled > .groupCheck {
     display: block;
     flex: none;
     position: sticky;
-    top: 68px;
+    top: 56px;
     z-index: 4;
     width: 13px;
     margin: 0 -6px 0 -7px;
-    height: calc(100dvh - 68px);
+    height: calc(100dvh - 56px);
     cursor: col-resize;
     touch-action: none;
     outline: none;
