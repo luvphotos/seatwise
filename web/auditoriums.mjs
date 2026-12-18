@@ -1,5 +1,5 @@
 import { catalog } from "./room-catalog.mjs";
-import { findRoom, modelRows, viewScore } from "./room-model.mjs";
+import { findRoom, modelRows, seatViews, viewScore } from "./room-model.mjs";
 
 // Match a venue and layout across showings. Neither movie nor availability is
 // part of the identity. A remodel or a different auditorium gets a fresh key.
@@ -50,7 +50,14 @@ export function scoreSeats(map, ideal = null) {
   map.ideal =
     !map.optics && Number.isInteger(ideal) && map.rows[ideal] ? ideal : null;
   const target = map.rows[map.ideal]?.depth ?? defaultDepth;
+  const views =
+    map.optics && map.profile.geometry && seatViews(map.profile, map);
   for (const s of map.layout.seats) {
+    if (views) {
+      s.view = views.get(s);
+      s.quality = s.view.scores.overall;
+      continue;
+    }
     if (map.optics) {
       s.quality = viewScore(
         map.optics[s.index],
@@ -76,11 +83,14 @@ export function openAuditoriums() {
   // Keep private layout settings in the original store. The catalog has a
   // separate versioned seed, also usable when storage is blocked or offline.
   const ready = new Promise((resolve) => {
-    const open = indexedDB.open("seatwise-auditoriums", 2);
+    const open = indexedDB.open("seatwise-auditoriums", 3);
     open.onupgradeneeded = () => {
       const database = open.result;
       if (!database.objectStoreNames.contains("rooms"))
         database.createObjectStore("rooms", { keyPath: "key" });
+      // Replace room models saved by an earlier version.
+      if (database.objectStoreNames.contains("catalog"))
+        database.deleteObjectStore("catalog");
       const store = database.createObjectStore("catalog", { keyPath: "key" });
       for (const room of catalog)
         store.put({

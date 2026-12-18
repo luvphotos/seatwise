@@ -106,9 +106,23 @@ Choose **Seat quality** to see estimated scores. Green is excellent (85–100), 
 
 The app draws these symbols locally. To add artwork for a release, update the title rules and drawing functions in `web/seat-icons.mjs`. The seat feed determines availability independently of the artwork.
 
+### Detailed view: the Lincoln Square IMAX
+
+Auditorium 13 at AMC Lincoln Square (IMAX 70mm) has a custom seat map. Each of its 520 seats gets its own distance, screen width in degrees, angle up to the top of the picture and angle off center. **Seat quality** can show the overall score, **Screen size**, **Neck comfort** or **Centered**. Taken seats are faded instead of gray, because these showings often sell out.
+
+| Input | Where it comes from |
+| --- | --- |
+| Seats and rows | The live seat chart: 13 rows, A to M. |
+| Screen, 101 × 75.6 ft | Published by [PremiumCinemaIQ](https://premiumcinemaiq.com/venue/amc-lincoln-square-nyc), which traces it to one original source. A full IMAX 70mm picture (1.43:1) is 21.5 m tall at that width. |
+| Row distance and height | A straight-line fit, within 0.35 m, to [Seat Viewpoint's model](https://seatvp.com/cinemas/amc-lincoln-square-13/imax). |
+| Seat spacing | The chart's own proportions. They give 22.5 in between seats, a normal width. |
+| Score limits | [IMAX design rules](https://lfexaminer.com/2009/05/what-is-immersive/) (a picture at least 60° wide) and [SMPTE EG 18-1994](https://pub.smpte.org/doc/eg18/19940325-pub/eg0018-1994_withdrawn2003.pdf) (discomfort beyond 35° up or 15° to the side). SMPTE withdrew that guideline in 2003. How fast scores fall is our own choice. |
+
+Seat Viewpoint's model has 12 rows and skips row I. We carried its spacing on to 13 rows, so rows I to M could be off by about one row. Nobody has measured the room for us. The math treats the screen as flat and leaves out railings. If the live chart changes, the room goes back to **Layout estimate**.
+
 ### Auditorium coverage
 
-The [local catalog](web/room-catalog.mjs) includes 450 rows across all 13 auditoriums at [AMC Lincoln Square](https://seatvp.com/cinemas/amc-lincoln-square-13) and all 25 at [AMC Empire](https://seatvp.com/cinemas/amc-empire-25). Open **Modeled view** on a seat map for the room's source. Each row has an estimated distance, horizontal viewing angle and vertical tilt at its center. These are third-party models. We haven't measured the rooms or collected audience ratings.
+The [local catalog](web/room-catalog.mjs) includes 451 rows across all 13 auditoriums at [AMC Lincoln Square](https://seatvp.com/cinemas/amc-lincoln-square-13) and all 25 at [AMC Empire](https://seatvp.com/cinemas/amc-empire-25). Open **Modeled view** on a seat map for the room's source. Except in the IMAX room above, each row has an estimated distance, horizontal viewing angle and vertical tilt at its center. These are third-party models. We haven't measured the rooms or collected audience ratings.
 
 MovieSeats favors a horizontal angle near 50° (60° for IMAX) and little vertical tilt. It adjusts each seat's score based on its position across the chart. The viewing angles shown are for the center of the row. We don't know the exact view from a side seat or whether a railing blocks the screen.
 

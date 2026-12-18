@@ -800,7 +800,7 @@ export function createTools({
             "% unavailable (" +
             open +
             " open)" +
-            (map.optics ? ". View scores use this room's measured geometry." : "."),
+            (map.optics ? ". View scores use this room's modeled geometry." : "."),
         ];
         const groups = result?.groups?.slice(0, 3) ?? [];
         if (!groups.length) lines.push("  No suggestion fits these seating rules.");

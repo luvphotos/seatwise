@@ -47,6 +47,9 @@ Updated 2026-12-18. Replace this section when it changes. Git keeps the history.
 
 - **Live:** `71c8683`, Worker version `e4fb4c8f-9c1d-4203-9092-4bdff0fcdb9d`. It has the Filters / AI switch, Claude's editable filters, live notes, switching to a movie that fits, and the seat grouping fix. A movie version the person removes stays out of follow-ups until they ask for it.
 - **Verified live with the real model:** with Dune on screen, "5 seats together with recliners, preferably Infinity Vision, till the 31st at an AMC" switched to Avengers: Doomsday and gave three picks in 37 s. The follow-up "anything earlier in the day?" took 12 s. Removing the Avengers 3D fan event by hand also held through a follow-up.
+- **Ready, not deployed:** a custom seat map for the Lincoln Square IMAX (auditorium 13). Every seat has its own view and scores, worked out in `eyeView` and `seatViews` in `web/room-model.mjs` from the room's `geometry` in `web/room-catalog.mjs`. The README lists the sources. Rows I to M could be off by about one row.
+- **Room models that don't match the live chart** (so they show a layout estimate): Empire 4, 5, 10, 12, 15, 16, 17, 18 and 23, and Lincoln Square 4 and 5. The owner wants only the IMAX room worked on for now.
+- **Changing `web/room-catalog.mjs`** needs a higher IndexedDB version in `web/auditoriums.mjs`, or returning visitors keep the old copy.
 - **Seat grouping, also used by Filters:** some rooms only link their wheelchair seats, and AMC recliners are linked in twos, so groups were wrongly told nothing was together. See `normalizeMap` and `pairedRuns` in `web/live-map.mjs`. The optional Python version (`cinema/seat_matching.py`) still has the old rule.
 - **Themes:** The Theme button opens 12 palettes with light, dark and system modes. Format badges, scores and actions have distinct colors.
 - **Not tested live:** asking for open captions, and a split group that has a match (the one tried, five people in IMAX, was sold out).

@@ -12,18 +12,47 @@ export const bands = [
   { min: 0, name: "Poor", color: "#ff746d" },
 ];
 export const qualityBand = (quality) => bands.find((b) => quality >= b.min);
+// A detailed room blends between the band colors, so nearby seats can differ.
+const ramp = [
+  [40, bands[3].color],
+  [62, bands[2].color],
+  [77, bands[1].color],
+  [94, bands[0].color],
+];
+export function blend(score) {
+  const i = ramp.findIndex(([n]) => score <= n);
+  if (i === 0) return ramp[0][1];
+  if (i < 0) return ramp.at(-1)[1];
+  const [[low, from], [high, to]] = [ramp[i - 1], ramp[i]];
+  const part = (hex, k) => parseInt(hex.slice(1 + k * 2, 3 + k * 2), 16);
+  const t = (score - low) / (high - low);
+  return (
+    "#" +
+    [0, 1, 2]
+      .map((k) =>
+        Math.round(part(from, k) + (part(to, k) - part(from, k)) * t)
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("")
+  );
+}
 export function previewFill(seat, chosen) {
   if (seat.status !== "A") return "#33373d";
   return chosen ? "#ffffff" : "#92979e";
 }
+// `heat` is true for the overall score, or one part of a detailed view.
+const heatScore = (s, heat) => s.view?.scores[heat] ?? s.quality;
 export function seatFill(s, chosen, heat) {
+  // A detailed room is worth studying even when it is nearly sold out.
+  if (heat && s.view && !chosen) return blend(heatScore(s, heat));
   if (s.status !== "A") {
     if (s.accessible) return seatColors.unavailableAccess;
     return heat ? seatColors.muted : seatColors.unavailable;
   }
   if (chosen) return seatColors.chosen;
   if (s.accessible) return seatColors.accessible;
-  return heat ? qualityBand(s.quality).color : seatColors.available;
+  return heat ? qualityBand(heatScore(s, heat)).color : seatColors.available;
 }
 
 // Use the original map bounds in the expanded view. Thumbnails crop only empty margins.
@@ -41,14 +70,19 @@ export function draw(canvas, r, heat, full = false, group = r.group) {
   c.scale(ratio, ratio);
   const preview = !full && !heat;
   const art = full && layout.backgroundSvg;
-  const x = art ? 0 : Math.min(...seats.map((s) => s.x)),
-    y = art ? 0 : Math.min(...seats.map((s) => s.y));
-  const width = art
-    ? layout.width
-    : Math.max(...seats.map((s) => s.x + s.width)) - x;
-  const height = art
-    ? layout.height
-    : Math.max(...seats.map((s) => s.y + s.height)) - y;
+  const crop = art && r.map.optics && r.map.profile?.crop;
+  const x = crop ? crop[0] : art ? 0 : Math.min(...seats.map((s) => s.x)),
+    y = crop ? crop[1] : art ? 0 : Math.min(...seats.map((s) => s.y));
+  const width = crop
+    ? crop[2]
+    : art
+      ? layout.width
+      : Math.max(...seats.map((s) => s.x + s.width)) - x;
+  const height = crop
+    ? crop[3]
+    : art
+      ? layout.height
+      : Math.max(...seats.map((s) => s.y + s.height)) - y;
   const pad = full ? 12 : 10,
     top = art ? 10 : 30;
   const scale = Math.min((w - pad * 2) / width, (h - top - pad) / height);
@@ -67,7 +101,7 @@ export function draw(canvas, r, heat, full = false, group = r.group) {
       };
     if (img.naturalWidth) {
       c.globalAlpha = 0.5;
-      c.drawImage(img, dx, dy, width * scale, height * scale);
+      c.drawImage(img, dx, dy, layout.width * scale, layout.height * scale);
       c.globalAlpha = 1;
     }
   }
@@ -88,14 +122,27 @@ export function draw(canvas, r, heat, full = false, group = r.group) {
         x: dx + scale * (s.x + s.width / 2),
         y: dy + scale * (s.y + s.height / 2),
       };
-  canvas.locate = (a, b) =>
-    seats.find(
+  canvas.locate = (a, b) => {
+    const hit = seats.find(
       (s) =>
         a >= dx + scale * s.x &&
         a <= dx + scale * (s.x + s.width) &&
         b >= dy + scale * s.y &&
         b <= dy + scale * (s.y + s.height),
     );
+    if (hit || !seats[0]?.view) return hit;
+    // Detailed rooms are large, so their seats are small: take the nearest.
+    let best,
+      reach = 16;
+    for (const s of seats) {
+      const away = Math.hypot(
+        a - dx - scale * (s.x + s.width / 2),
+        b - dy - scale * (s.y + s.height / 2),
+      );
+      if (away < reach) [best, reach] = [s, away];
+    }
+    return best;
+  };
   const emblem = full && !heat ? takenSymbol(r.movieTitle) : null;
   for (const s of seats) {
     const chosen = group.includes(s),
@@ -105,8 +152,9 @@ export function draw(canvas, r, heat, full = false, group = r.group) {
       sw = s.width * scale,
       sh = s.height * scale;
     const symbol = full && seatSymbol(s, heat, emblem);
+    const faded = !available && heat && s.view;
     const size = Math.min(sw, sh) * 0.82;
-    if (!available && symbol && !s.accessible) {
+    if (!available && symbol && !s.accessible && !faded) {
       drawSymbol(c, symbol, a + sw / 2, b + sh / 2, size, ratio);
       continue;
     }
@@ -115,6 +163,7 @@ export function draw(canvas, r, heat, full = false, group = r.group) {
       c.shadowColor = c.fillStyle;
       c.shadowBlur = 8;
     }
+    if (faded) c.globalAlpha = 0.5;
     c.beginPath();
     c.roundRect(
       a + 0.09 * sw,
@@ -124,6 +173,7 @@ export function draw(canvas, r, heat, full = false, group = r.group) {
       Math.min(sw, sh) * 0.19,
     );
     c.fill();
+    c.globalAlpha = 1;
     c.shadowBlur = 0;
     if (chosen) {
       c.strokeStyle = "#ffffff";

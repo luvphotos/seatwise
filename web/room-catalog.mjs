@@ -287,27 +287,28 @@ export const catalog = [
     ],
     source: "https://seatvp.com/cinemas/amc-lincoln-square-13/auditorium-12",
   },
+  // The largest IMAX screen in the United States. Every seat is worked out from
+  // the room's geometry instead of a published row table, because the model at
+  // `source` leaves out row I and overstates the screen's width up front.
+  // - Screen: 101 x 75.6 ft. The full 1.43:1 picture is 21.5 m tall.
+  // - Rows: a straight-line fit to that model's 12 rows (within 0.35 m), then
+  //   carried on for the 13 rows on the live chart. Rows I to M could be off by
+  //   about one row. `front` and `run` are level distances from the screen.
+  //   `below` is how far row A's eyes sit under the middle of the screen, and
+  //   `rise` how much each row climbs.
+  // - Across: the live chart is to scale. Its row spacing puts seats 0.57 m
+  //   (22.5 in) apart, a normal seat width.
   {
     venue: "AMC Lincoln Square 13",
     room: 13,
     format: "IMAX",
     screen: [30.8, 23],
-    seats: 480,
-    labels: "ABCDEFGHJKLM",
-    centers: [
-      [16.5, 100, 27], // A
-      [17.1, 95, 24], // B
-      [17.8, 90, 22], // C
-      [18.5, 86, 19], // D
-      [19.4, 81, 17], // E
-      [20.3, 78, 15], // F
-      [21.2, 74, 13], // G
-      [22.2, 71, 11], // H
-      [23.3, 68, 9], // J
-      [24.4, 65, 7], // K
-      [25.5, 63, 6], // L
-      [26.7, 60, 4], // M
-    ],
+    picture: 21.5,
+    seats: 520,
+    labels: "ABCDEFGHIJKLM",
+    // The part of the chart's artwork to show: x, y, width, height.
+    crop: [50, 80, 1500, 1060],
+    geometry: { front: 14.36, run: 1.088, below: 7.6, rise: 0.5 },
     source: "https://seatvp.com/cinemas/amc-lincoln-square-13/imax",
   },
   {

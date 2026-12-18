@@ -37,6 +37,7 @@ import {
 } from "./grouping.mjs";
 import { draw, seatColors, bands, qualityBand } from "./maps.js?v=5";
 import { drawKey, takenSymbol } from "./seat-icons.mjs";
+import { viewModes, viewReason } from "./room-model.mjs";
 import {
   defaultDepth,
   openAuditoriums,
@@ -1864,8 +1865,11 @@ function roomDetails(map) {
   const profile = map.profile;
   if (!profile) return "";
   const [width, height] = profile.screen;
-  const source = profile.centers ? "Seat Viewpoint" : "PremiumCinemaIQ";
-  const note = map.optics
+  const source =
+    profile.centers || profile.geometry ? "Seat Viewpoint" : "PremiumCinemaIQ";
+  const note = detailed(map)
+    ? "Each seat’s view is calculated from the published screen size, the live seat chart and a third-party model of the rows. That model leaves out row I. We added it, so rows I to M could be off by about one row. Nobody has measured this room for us, and railings aren’t included."
+    : map.optics
     ? "Distances and angles are modeled at the center of each row. MovieSeats adjusts scores for off-center seats. These estimates do not account for railings or other obstructions." +
       (map.layout.seats.length !== profile.seats
         ? " The model lists " +
@@ -1874,11 +1878,30 @@ function roomDetails(map) {
           map.layout.seats.length +
           "."
         : "")
-    : profile.centers
+    : profile.centers || profile.geometry
       ? "The live chart differs from the published model. Scores use the live layout."
       : "The screen size is from a third-party listing. No row angles are available, so scores use the live layout.";
-  return `<details class="roomInfo"><summary>${map.optics ? "Modeled view" : "Layout estimate"} · ${width} × ${height} m screen</summary>
+  return `<details class="roomInfo"><summary>${detailed(map) ? "Detailed view" : map.optics ? "Modeled view" : "Layout estimate"} · ${width} × ${height} m screen</summary>
     <p>${note} <a href="${esc(profile.source)}" target="_blank" rel="noopener noreferrer">${source} ↗</a></p></details>`;
+}
+// Rooms where every seat has its own calculated view.
+const detailed = (map) => !!(map.optics && map.profile?.geometry);
+function seatStats(seat) {
+  const { meters, span, top, side, scores } = seat.view;
+  const off = Math.round(Math.abs(side));
+  const stat = (label, value, detail, score) =>
+    `<div><dt>${label}</dt><dd>${value}</dd><small${score === undefined ? "" : ` style="--c:${qualityBand(score).color}"`}>${detail}</small></div>`;
+  return `<p>${viewReason(seat.view)}</p><dl>${
+    stat("To the screen", Math.round(meters * 3.281) + " ft", meters.toFixed(1) + " m") +
+    stat("Screen fills", Math.round(span) + "°", "Size " + scores.size + "/100", scores.size) +
+    stat("Look up", Math.round(top) + "°", "Neck " + scores.neck + "/100", scores.neck) +
+    stat(
+      "Off center",
+      off ? off + "° " + (side < 0 ? "left" : "right") : "None",
+      "Centered " + scores.center + "/100",
+      scores.center,
+    )
+  }</dl>`;
 }
 function centerMetrics(map, seat) {
   const view = map.optics[seat.index];
@@ -1914,7 +1937,11 @@ function inspect(r) {
   const hint =
     (phone.matches ? "Tap" : "Hover or tap") +
     " a seat for its " +
-    (map.optics ? "score and row angles." : "estimated score.");
+    (detailed(map)
+      ? "view."
+      : map.optics
+        ? "score and row angles."
+        : "estimated score.");
   modal(
     r.name,
     `<p class="showDetail">${day(r.date)} · ${r.displayTime} · ${esc(r.address)}</p>${badges(r)}
@@ -1922,10 +1949,11 @@ function inspect(r) {
     <div class="segments" aria-label="Map colors" role="group"><button id="colors">Seat quality</button><button id="availability">Availability</button></div>
     <button class="link" id="wide" aria-pressed="false">${phone.matches ? "Zoom in" : "Expand"}</button></div>
     ${roomDetails(map)}
+    ${detailed(map) ? `<div class="segments viewModes" id="viewModes" aria-label="Heat map shows" role="group">${viewModes.map(([id, name]) => `<button type="button" data-view="${id}">${name}</button>`).join("")}</div>` : ""}
     <div class="map"><canvas id="big" aria-label="Seat map for ${room}"></canvas></div>
     <div class="legend" id="qualityKey">${legend}</div>
-    <div class="legend" id="mapKey"><span style="--c:${seatColors.chosen}">Your group</span><span id="availableKey" style="--c:${seatColors.available}">Available</span><span id="takenKey" class="symbolKey" style="--c:${seatColors.muted}"><canvas aria-hidden="true"></canvas>Unavailable</span><span class="symbolKey"><canvas id="wheelKey" aria-hidden="true"></canvas>Wheelchair</span><span class="symbolKey"><canvas id="companionKey" aria-hidden="true"></canvas>Companion</span></div>
-    <div class="line rowSettings"><div><p id="peek">${hint}</p><small id="rowMetrics"></small></div><label ${map.optics ? "hidden" : ""}>Ideal row<select id="idealRow" aria-label="Ideal row for this layout">${idealOptions}</select></label></div>
+    <div class="legend" id="mapKey"><span style="--c:${seatColors.chosen}">Your group</span><span id="availableKey" style="--c:${seatColors.available}">Available</span><span id="takenKey" class="symbolKey" style="--c:${seatColors.muted}"><canvas aria-hidden="true"></canvas>Unavailable</span><span id="fadedKey" class="symbolKey" hidden>Faded seats are taken</span><span class="symbolKey"><canvas id="wheelKey" aria-hidden="true"></canvas>Wheelchair</span><span class="symbolKey"><canvas id="companionKey" aria-hidden="true"></canvas>Companion</span></div>
+    <div class="line rowSettings"><div><p id="peek">${hint}</p><small id="rowMetrics"></small><div id="seatStats"></div></div><label ${map.optics ? "hidden" : ""}>Ideal row<select id="idealRow" aria-label="Ideal row for this layout">${idealOptions}</select></label></div>
     <small id="profileStatus" role="status"></small>
     <div class="line booking"><select aria-label="Matching seat groups" id="group">${groupOptions(r)}</select>${link(r)}</div>
     <div class="scoreline" id="breakdown"></div><p>${esc(r.amenities)} · ${Math.round(r.busy)}% unavailable · Checked ${new Date(map.checked * 1000).toLocaleTimeString()}</p>
@@ -1935,7 +1963,13 @@ function inspect(r) {
   drawKey(takenKey, takenSymbol(r.movieTitle));
   drawKey($("wheelKey"), "wheelchair");
   drawKey($("companionKey"), "companion");
-  let hot = false;
+  // Detailed rooms open on their heat map.
+  let hot = detailed(map),
+    mode = "overall";
+  const describe = (seat) => {
+    if (detailed(map)) $("seatStats").innerHTML = seatStats(seat);
+    else if (map.optics) $("rowMetrics").textContent = centerMetrics(map, seat);
+  };
   $("idealRow").value = map.ideal ?? "";
   syncPickers();
   const saveRoom = async () => {
@@ -1949,10 +1983,35 @@ function inspect(r) {
   };
   if (r.agent) $("idealRow").closest("label").hidden = true;
   if (!map.optics && !r.agent) saveRoom();
+  const seatLine = (seat) => {
+    const access =
+      seat.type === "wheelchair"
+        ? "Wheelchair"
+        : seat.type === "companion"
+          ? "Companion"
+          : "";
+    const open = seat.status === "A";
+    const status = !open
+      ? (access ? access + " · " : "") + "Unavailable"
+      : access
+        ? access + " · Available"
+        : r.groups.some((g) => g.group.includes(seat))
+          ? "Available"
+          : "Outside matching groups";
+    // A detailed view is worth reading even when the seat is taken.
+    const score =
+      open || seat.view
+        ? qualityBand(seat.quality).name + " · " + seat.quality + "/100 · "
+        : "";
+    return seat.id + " · " + score + status;
+  };
   const update = () => {
     const g = r.groups[+$("group").value];
-    if (map.optics && g && $("peek").textContent === hint)
-      $("rowMetrics").textContent = centerMetrics(map, g.group[0]);
+    if (g && $("peek").textContent === hint) {
+      const seat = g.group[Math.floor((g.group.length - 1) / 2)];
+      describe(detailed(map) ? seat : g.group[0]);
+      if (detailed(map)) $("peek").textContent = seatLine(seat);
+    }
     $("breakdown").innerHTML = g
       ? `<b>Seat ${g.seat}/100</b><b>Room ${r.room}/100</b><b>Match ${Math.round(g.score)}%</b>${g.split ? `<b>${placementName(g)}${g.closeness ? " · " + g.closeness + "% closeness" : ""}</b>` : ""}`
       : "No groups meet your minimum score with this ideal row.";
@@ -1962,6 +2021,8 @@ function inspect(r) {
     $("availableKey").hidden = hot;
     takenKey.hidden = hot;
     $("takenKey").classList.toggle("symbolKey", !hot);
+    $("takenKey").hidden = hot && detailed(map);
+    $("fadedKey").hidden = !hot || !detailed(map);
     for (const [id, on] of [
       ["colors", hot],
       ["availability", !hot],
@@ -1969,8 +2030,22 @@ function inspect(r) {
       $(id).classList.toggle("active", on);
       $(id).setAttribute("aria-pressed", on);
     }
-    draw($("big"), r, hot, true, g?.group ?? []);
+    if (detailed(map)) {
+      $("viewModes").hidden = !hot;
+      for (const b of $("viewModes").children) {
+        b.classList.toggle("active", b.dataset.view === mode);
+        b.setAttribute("aria-pressed", b.dataset.view === mode);
+      }
+    }
+    draw($("big"), r, hot && (detailed(map) ? mode : true), true, g?.group ?? []);
   };
+  if (detailed(map))
+    $("viewModes").onclick = (e) => {
+      const next = e.target.closest("button")?.dataset.view;
+      if (!next) return;
+      mode = next;
+      update();
+    };
   $("idealRow").onchange = () => {
     const ideal =
       $("idealRow").value === "" ? null : Number($("idealRow").value);
@@ -2040,28 +2115,8 @@ function inspect(r) {
     const seat = $("big").locate?.(e.offsetX, e.offsetY);
     if (!seat) return;
     const index = r.groups.findIndex((g) => g.group.includes(seat));
-    if (map.optics) $("rowMetrics").textContent = centerMetrics(map, seat);
-    const access =
-      seat.type === "wheelchair"
-        ? "Wheelchair"
-        : seat.type === "companion"
-          ? "Companion"
-          : "";
-    const status = seat.accessible
-      ? access + " · Available"
-      : index < 0
-        ? "Outside matching groups"
-        : "Available";
-    $("peek").textContent =
-      seat.id +
-      " · " +
-      (seat.status === "A"
-        ? qualityBand(seat.quality).name +
-          " · " +
-          seat.quality +
-          "/100 · " +
-          status
-        : (access ? access + " · " : "") + "Unavailable");
+    describe(seat);
+    $("peek").textContent = seatLine(seat);
     if (e.type === "click" && index >= 0) {
       $("group").value = index;
       syncPickers();
