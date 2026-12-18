@@ -2,9 +2,8 @@ import { discover, isPremiumFormat } from "./discovery.mjs";
 import { stored, save } from "./settings.mjs";
 
 // Editorial selections. Only show a feature if the exact release is listed.
-// Artwork comes directly from the films' official sites. `frame` names the crop
-// in home.css. "lettered" art already shows the movie's title, so the hero
-// leaves its own heading to screen readers.
+// `frame` names the crop and title style in home.css. Each picture keeps its
+// subject clear of the words along the bottom.
 const features = [
   [
     "Avengers: Doomsday",
@@ -12,12 +11,7 @@ const features = [
     "irVNGjRFZGk",
     "figure",
   ],
-  [
-    "Dune: Part Three",
-    "https://www.dunemovie.com/images/bg.jpg",
-    "uJqaGLmZpGo",
-    "lettered",
-  ],
+  ["Dune: Part Three", "/dune-standoff.webp", "uJqaGLmZpGo", "standoff"],
   [
     "The Hunger Games: Sunrise on the Reaping",
     "https://hungergames.movie/assets/img/film/sotr/loading-desktop-sotr-v2.jpg",
@@ -25,33 +19,77 @@ const features = [
     "emblem",
   ],
 ];
-// Dated review snapshots, never inferred from seat occupancy or age ratings.
+// Dated snapshots, never inferred from seat occupancy or age ratings. Each row
+// holds the Rotten Tomatoes page, its Tomatometer and Popcornmeter, then the
+// Metacritic page and Metascore. Check the release year on both pages: older
+// films share some of these titles.
+const reviewed = "Dec 18, 2026";
 const reviews = new Map([
-  ["Avengers: Doomsday", ["avengers_doomsday", 41, 84]],
-  ["Dune: Part Three", ["dune_part_three", 78, 91]],
+  ["Avengers: Doomsday", ["avengers_doomsday", 40, 84, "avengers-doomsday", 38]],
+  ["Dune: Part Three", ["dune_part_three", 77, 90, "dune-part-three", 67]],
   [
     "The Hunger Games: Sunrise on the Reaping",
-    ["the_hunger_games_sunrise_on_the_reaping", 66, 94],
+    [
+      "the_hunger_games_sunrise_on_the_reaping",
+      66,
+      94,
+      "the-hunger-games-sunrise-on-the-reaping",
+      55,
+    ],
   ],
-  ["Violent Night 2", ["violent_night_2", 42, 81]],
-  ["Disney's Hexed", ["hexed_2026", 69, 89]],
-  ["Focker In-Law", ["focker_in_law", 37, 86]],
-  ["ZERO A.D.: The Birth of Christ", ["zero_ad", 43, 70]],
-  ["The Debut", ["the_debut_2026", 90, 77]],
-  ["Behemoth!", ["behemoth_2026", 79, 85]],
-  ["Ebenezer", ["ebenezer_2026", 55, 90]],
+  ["Club Kid", ["club_kid", 98, 97, "club-kid", 81]],
+  ["Violent Night 2", ["violent_night_2", 42, 81, "violent-night-2", 44]],
+  ["Disney's Hexed", ["hexed_2026", 69, 89, "hexed", 57]],
+  ["Focker In-Law", ["focker_in_law", 37, 86, "focker-in-law", 40]],
+  [
+    "ZERO A.D.: The Birth of Christ",
+    ["zero_ad", 43, 70, "zero-ad-the-birth-of-christ", 30],
+  ],
+  ["The Debut", ["the_debut_2026", 91, 78, "the-debut-2026", 80]],
+  ["Behemoth!", ["behemoth_2026", 79, 85, "behemoth-2026", 71]],
+  ["Ebenezer", ["ebenezer_2026", 55, 90, "ebenezer", 46]],
 ]);
 const $ = (id) => document.getElementById(id);
 const plural = (n, label) => n + " " + label + (n === 1 ? "" : "s");
 const release = (name) => name.replace(/ \(2026\)$/, "");
 const poster = (movie) =>
   /^https:\/\/images\.fandango\.com\//.test(movie.poster) ? movie.poster : "";
-function review(movie, full = false) {
+function scores(movie, full = false) {
   const data = reviews.get(release(movie.title));
   if (!data) return "";
-  const [slug, critics, audience] = data;
-  return `<a class="reviews" href="https://www.rottentomatoes.com/m/${slug}" target="_blank" rel="noopener" title="Rotten Tomatoes · Dec 18, 2026"><span>${critics}% critics</span>${full ? `<span>${audience}% audience</span>` : ""}</a>`;
+  const [slug, critics, audience, page, meta] = data;
+  const link = (url, value, label, site, band = "") =>
+    `<a class="score" href="${url}" target="_blank" rel="noopener" title="${site} · ${reviewed}"${band && ` data-band="${band}"`}><b>${value}</b><span>${label}</span></a>`;
+  const rt = "https://www.rottentomatoes.com/m/" + slug;
+  return `<div class="scores">${link(rt, critics + "%", full ? "Tomatometer" : "Rotten Tomatoes", "Rotten Tomatoes")}${
+    full ? link(rt, audience + "%", "Popcornmeter", "Rotten Tomatoes") : ""
+  }${link(
+    `https://www.metacritic.com/movie/${page}/`,
+    meta,
+    "Metacritic",
+    "Metacritic",
+    meta > 60 ? "good" : meta >= 40 ? "mixed" : "low",
+  )}</div>`;
 }
+// A movie's standout formats first. Plain digital screens aren't worth naming.
+const formatRank = (f) =>
+  f === "IMAX 70mm" || f === "Infinity Vision"
+    ? 0
+    : /IMAX|Dolby Cinema/.test(f)
+      ? 1
+      : /^(XL at AMC|PRIME|RPX|ScreenX|4DX|Cinemark XD|BTX)/.test(f)
+        ? 2
+        : isPremiumFormat(f)
+          ? 3
+          : 4;
+const bestFormats = (movie, limit) =>
+  movie.formats
+    .filter((f) => f !== "Standard" && (limit > 1 || f !== "Laser projection"))
+    .filter((f, _, all) => f !== "IMAX" || !all.some((o) => /^IMAX /.test(o)))
+    .sort((a, b) => formatRank(a) - formatRank(b))
+    .slice(0, limit)
+    .map((f) => `<span class="format" data-format="${f.replace(/["<>&]/g, "")}">${f.replace(/["<>&]/g, "")}</span>`)
+    .join("");
 
 export function createHome({
   icon,
@@ -62,7 +100,8 @@ export function createHome({
   inspect,
   checkShowing,
   groupLabel,
-  homeLocation,
+  located,
+  askLocation,
   choose,
   locationName,
   party,
@@ -103,37 +142,23 @@ export function createHome({
       .filter(Boolean)
       .map(esc)
       .join(" &nbsp;·&nbsp; ");
-  const find = (movie, theater) => {
+  function find(movie, theater) {
+    if (!located())
+      return askLocation(async () => {
+        await refresh();
+        if (current?.movies.some((m) => m.title === movie)) find(movie);
+        else
+          modal(
+            "Not playing nearby",
+            `<p>${esc(title(movie))} has no showtimes near you for these days. Try more days, or a wider radius from the location button.</p>`,
+          );
+      });
     $("modal").close();
     const [start, end] = ranges[range];
     choose({ movie, theater, data, start, end });
-  };
+  }
   const arrow = (dir, what) =>
     `<button data-dir="${dir}" aria-label="${dir === 1 ? "Next" : "Previous"} ${what}">${icon(dir === 1 ? "chevron-right" : "chevron-left", 19)}</button>`;
-  // The soonest showing in each of a movie's best formats, then the soonest
-  // of any kind, up to three.
-  function soonest(m) {
-    const rank = (f) => (f === "IMAX 70mm" ? 0 : /IMAX|Dolby/.test(f) ? 1 : 2);
-    const out = [];
-    const add = (show, label) => {
-      if (show && out.length < 3 && !out.some((o) => o.show === show))
-        out.push({ show, label });
-    };
-    m.formats
-      .filter(isPremiumFormat)
-      .sort((a, b) => rank(a) - rank(b))
-      .forEach((f) => add(m.shows.find((s) => s.formats?.includes(f)), f));
-    m.shows
-      .slice(0, 3)
-      .forEach((s) => add(s, s.formats?.[0] || "Standard"));
-    return out;
-  }
-  const when = (s) =>
-    (s.date === today
-      ? ""
-      : new Date(s.date + "T12:00:00").toLocaleDateString("en-US", {
-          weekday: "short",
-        }) + " ") + s.displayTime;
   // Built once per set of listings. Changing slides fades between the layers.
   function stage() {
     $("spotlight").innerHTML = `
@@ -145,58 +170,40 @@ export function createHome({
             : "<i></i>";
         })
         .join("")}</div>
-      <div class="heroInner"><div id="heroText" aria-live="polite"></div>
       ${
         slides.length > 1
-          ? `<div id="heroPicks" role="group" aria-label="Featured movies">${slides
-              .map(
-                ([m], i) =>
-                  `<button data-slide="${i}" aria-label="Show ${name(m)}"><span>${poster(m) ? `<img src="${esc(poster(m))}" alt="">` : ""}</span><b>${name(m)}</b></button>`,
-              )
-              .join("")}</div>`
+          ? `<div id="heroNav">${arrow(-1, "movie")}${arrow(1, "movie")}</div>`
           : ""
-      }</div>`;
-    if ($("heroPicks"))
-      $("heroPicks").onclick = (e) => {
+      }<div id="heroText" aria-live="polite"></div>`;
+    if ($("heroNav"))
+      $("heroNav").onclick = (e) => {
         const b = e.target.closest("button");
-        if (!b || +b.dataset.slide === slide) return;
-        slide = +b.dataset.slide;
-        spotlight();
+        if (b) turn(+b.dataset.dir);
       };
+    spotlight();
+  }
+  function turn(by) {
+    slide = (slide + by + slides.length) % slides.length;
     spotlight();
   }
   function spotlight() {
     const [m, , video, frame] = slides[slide];
     $("spotlight").dataset.frame = frame || "";
     const label = title(m.title);
-    const parts = label.split(": ");
+    const [first, ...rest] = label.split(": ");
     [...$("heroArt").children].forEach((layer, i) =>
       layer.classList.toggle("on", i === slide),
     );
-    $("heroPicks")
-      ?.querySelectorAll("button")
-      .forEach((b, i) => b.setAttribute("aria-pressed", i === slide));
-    const next = soonest(m);
     $("heroText").innerHTML = `
-      <p class="featureKicker">${plural(m.count, "showtime")} at ${plural(m.venues, "theater")} near you</p>
-      <h1 class="${label.length > 30 ? "longTitle" : ""}">${esc(parts[0])}${parts.length > 1 ? ":<br>" + esc(parts.slice(1).join(": ")) : ""}</h1>
-      <div class="featureFacts"><span>${meta(m)}</span>${review(m, true)}</div>
+      <h1 class="${label.length > 30 ? "longTitle" : ""}">${esc(first)}${rest.length ? `<i>:</i> <span>${esc(rest.join(": "))}</span>` : ""}</h1>
+      ${scores(m, true) || "<i></i>"}
+      <div class="featureFacts"><span>${meta(m)}</span><span class="formats">${bestFormats(m, 3)}</span></div>
       <div class="featureButtons">
-        <button id="featureFind">${icon("armchair", 20)}Find seats</button>
-        ${video ? `<a href="https://www.youtube.com/watch?v=${video}" rel="noopener" target="_blank"><span aria-hidden="true">▶</span> Trailer</a>` : ""}
+        <button id="featureFind">Find seats</button>
+        ${video ? `<a href="https://www.youtube.com/watch?v=${video}" rel="noopener" target="_blank">Trailer</a>` : ""}
         <button id="watch" aria-pressed="${watch.has(m.title)}" title="Save movie to your home watchlist" aria-label="Save movie to your home watchlist">${icon("bookmark", 19)}</button>
-      </div>
-      <div id="heroTimes" role="group" aria-label="Next showings">${next
-        .map(
-          ({ show, label }, i) =>
-            `<button data-time="${i}"><span class="formatBadges">${tags([label])}</span><b>${esc(when(show))}</b><small>${esc(show.name)}</small></button>`,
-        )
-        .join("")}</div>`;
+      </div>`;
     $("featureFind").onclick = () => find(m.title);
-    $("heroTimes").onclick = (e) => {
-      const b = e.target.closest("button");
-      if (b) find(m.title, next[+b.dataset.time].show.name);
-    };
     $("watch").onclick = () => {
       if (watch.has(m.title)) watch.delete(m.title);
       else watch.add(m.title);
@@ -247,11 +254,12 @@ export function createHome({
         <span class="posterFrame">${icon("film", 32)}${poster(m) ? `<img loading="${i < 6 ? "eager" : "lazy"}" src="${esc(poster(m))}" alt="">` : ""}</span>
         <strong>${name(m)}</strong>
       </button>
-      <div class="posterFacts">${[m.rating, m.runtime].filter(Boolean).map(esc).join(" · ")} ${review(m)}</div>
-      <small>${plural(m.count, "showtime")} · ${plural(m.venues, "theater")}</small>
+      ${bestFormats(m, 1)}
+      <small>${[m.rating, m.runtime].filter(Boolean).map(esc).join(" · ")}</small>
+      ${scores(m)}
     </article>`,
         )
-        .join("") || "<p>No matching movies in this area.</p>";
+        .join("") || "<p>No matching movies.</p>";
     rail.onclick = (e) => {
       const b = e.target.closest("[data-film]");
       if (b) find(list[+b.dataset.film].title);
@@ -399,29 +407,27 @@ export function createHome({
       .filter(([m]) => m);
     if (!slides.length) slides = movies.slice(0, 3).map((m) => [m]);
     slide = 0;
+    // Theaters and showtimes mean nothing until we know where the visitor is.
+    const near = located();
+    $("homeDays").hidden = !near;
     $("homeContent").innerHTML = `
       <section id="playing" aria-label="Now playing"><div id="posterRail"></div></section>
-      <section id="filmChart"><div class="homeHeading"><h2>IMAX <em>70mm</em></h2><button class="link" id="filmWeek">Next 7 days</button></div>
+      ${
+        near
+          ? `<section id="filmChart"><div class="homeHeading"><h2>IMAX <em>70mm</em></h2><button class="link" id="filmWeek">Next 7 days</button></div>
         <p>In showtime order · Check for ${plural(party(), "seat")} using your seating preferences.</p>
         <div class="filmChecks"><button id="nextFilm"></button><span id="filmStatus" role="status"></span></div><div id="filmTimes"></div><button class="link" id="moreFilm">More showtimes</button></section>
       <section id="nearbyVenues"><div class="homeHeading"><h2>Top theaters near you</h2><button class="link" id="allVenues">View all</button></div>
-        <p>Near ${esc(data.place || locationName())} · <button class="link" id="homeArea">Change area</button></p><div id="venues"></div></section>
-      <footer>Review scores from Rotten Tomatoes · Dec 18, 2026. Select a score for the latest reviews.</footer>`;
+        <p>Near ${esc(data.place || locationName())}</p><div id="venues"></div></section>`
+          : ""
+      }
+      <footer>Scores from Rotten Tomatoes and Metacritic · ${reviewed}. Select a score for the latest reviews.</footer>`;
     stage();
     shelf();
     posters();
-    schedule();
-    theaters();
-    $("homeArea").onclick = changeArea;
-    $("filmWeek").hidden = range === "7 days";
-    $("filmWeek").onclick = () => refresh("7 days", "filmChart");
     $("allMovies").onclick = () => {
       allMovies = !allMovies;
       posters();
-    };
-    $("allVenues").onclick = () => {
-      allVenues = !allVenues;
-      theaters();
     };
     $("homeQuery").oninput = posters;
     $("railNav").onclick = (e) => {
@@ -431,6 +437,15 @@ export function createHome({
           left: Number(b.dataset.dir) * $("posterRail").clientWidth,
           behavior: "smooth",
         });
+    };
+    if (!near) return;
+    schedule();
+    theaters();
+    $("filmWeek").hidden = range === "7 days";
+    $("filmWeek").onclick = () => refresh("7 days", "filmChart");
+    $("allVenues").onclick = () => {
+      allVenues = !allVenues;
+      theaters();
     };
   }
   async function refresh(next = range, anchor) {
@@ -445,7 +460,7 @@ export function createHome({
     for (const b of $("homeDays").children)
       b.setAttribute("aria-pressed", b.textContent === range);
     $("homeContent").innerHTML =
-      '<div class="homeLoading" role="status">Finding movies near you…</div>';
+      '<div class="homeLoading" role="status">Finding movies…</div>';
     try {
       const result = await load(...ranges[range]);
       if (run !== generation) return;
@@ -456,25 +471,24 @@ export function createHome({
       show();
       $("spotlight").inert = false;
       $("homeTools").hidden = false;
-      if (anchor) $(anchor).scrollIntoView();
+      if (anchor) $(anchor)?.scrollIntoView();
     } catch (error) {
       if (run !== generation) return;
       $("spotlight").hidden = true;
       $("watchShelf").hidden = true;
       $("homeContent").innerHTML =
-        `<div class="homeLoading" role="alert">${esc(error.message)} <button id="homeRetry">Retry</button><button id="homeArea">Change area</button></div>`;
+        `<div class="homeLoading" role="alert">${esc(error.message)} <button id="homeRetry">Retry</button><button id="homeArea">Change location</button></div>`;
       $("homeRetry").onclick = () => refresh();
-      $("homeArea").onclick = changeArea;
+      $("homeArea").onclick = () => askLocation(() => refresh());
     }
   }
-  const changeArea = () => homeLocation(() => refresh());
   root.innerHTML = `<section id="spotlight" aria-label="Featured movies"></section>
     <div id="watchShelf" hidden></div>
     <div class="homeHeading homeBar"><h2>Now playing</h2>
-      <div id="homeDays" role="group" aria-label="Days">${Object.keys(ranges)
+      <div id="homeDays" role="group" aria-label="Days"${located() ? "" : " hidden"}>${Object.keys(ranges)
         .map((d) => `<button>${d}</button>`)
         .join("")}</div>
-      <div id="homeTools" hidden><input id="homeQuery" type="search" placeholder="Search movies" aria-label="Search nearby movies">
+      <div id="homeTools" hidden><input id="homeQuery" type="search" placeholder="Search movies" aria-label="Search movies">
         <button class="link" id="allMovies">View all</button><div id="railNav">${arrow(-1, "movies")}${arrow(1, "movies")}</div></div>
     </div><div id="homeContent"></div>`;
   root.addEventListener(
@@ -500,11 +514,27 @@ export function createHome({
   $("theaterLink").onclick = (e) => {
     if (root.hidden) return;
     e.preventDefault();
+    const go = () => refresh(range, "nearbyVenues");
     if ($("nearbyVenues")) $("nearbyVenues").scrollIntoView();
-    else refresh(range, "nearbyVenues");
+    else if (located()) go();
+    else askLocation(go);
   };
+  // Swipe between the featured movies.
+  let startX, startY;
+  $("spotlight").addEventListener(
+    "touchstart",
+    (e) => ({ clientX: startX, clientY: startY } = e.touches[0]),
+    { passive: true },
+  );
+  $("spotlight").addEventListener("touchend", (e) => {
+    const { clientX, clientY } = e.changedTouches[0];
+    const dx = clientX - startX;
+    if (slides?.length > 1 && Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(clientY - startY))
+      turn(dx < 0 ? 1 : -1);
+  });
   refresh(range, location.hash === "#theaters" ? "nearbyVenues" : null);
   return {
+    refresh: () => refresh(),
     stop() {
       generation++;
       controller.abort();

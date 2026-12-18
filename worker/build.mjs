@@ -27,6 +27,7 @@ await Promise.all([
   ...[
     "ny-areas.geojson",
     "icons.svg",
+    "dune-standoff.webp",
     "apple-touch-icon.png",
     "movieseats-share.jpg",
   ].map((file) => copyFile("web/" + file, dir + "/" + file)),

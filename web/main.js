@@ -473,7 +473,32 @@ function locationMode(names) {
   if (byArea && $("sort").value === "miles") $("sort").value = "score";
   syncPickers();
 }
+// The default ZIP keeps Explore usable, but it isn't the visitor's location
+// until they choose one. Home hides theaters and showtimes until then.
+const defaultZip = "10001";
+let located =
+  sharedTab || savedSearch.located === true || initialAreas.length > 0;
+function notePlace(name) {
+  if (typeof name !== "string" || areas.length) return;
+  save("place.name", { zip: $("zip").value, name: name.replace(/, [A-Z]{2}\b.*$/, "") });
+  showPlace();
+}
+function showPlace() {
+  if (areas.length || $("zip").value !== defaultZip) located = true;
+  const known = stored("place.name", {});
+  const text = !located
+    ? "Set location"
+    : areas.length
+      ? areaLabel(areas)
+      : (known.zip === $("zip").value && typeof known.name === "string"
+          ? known.name
+          : $("zip").value) + " · " + $("radius").value + " mi";
+  $("placeText").textContent = text;
+  $("placeButton").setAttribute("aria-label", located ? "Location: " + text : text);
+  $("placeButton").classList.toggle("set", located);
+}
 function changeLocation(names) {
+  located = true;
   locationMode(names);
   rememberFilters();
   if (!$("zip").checkValidity()) {
@@ -575,6 +600,7 @@ async function listings(initial = false) {
       if (k !== key()) return;
       catalog = data.shows;
       place = data.place;
+      if (located) notePlace(place);
       listingKey = k;
       listingTime = Date.now();
       // Reset or a preference edit can happen while the listings are in flight.
@@ -655,25 +681,93 @@ for (const id of ["zip", "radius", "start", "end"])
     if ($("zip").checkValidity() && $("start").value && $("end").value)
       listings().catch(() => {});
   };
-$("locate").onclick = () =>
-  navigator.geolocation.getCurrentPosition(
-    async (pos) => {
-      try {
-        $("zip").value = (
-          await (
-            await api(
-              "zip?lat=" + pos.coords.latitude + "&lon=" + pos.coords.longitude,
-            )
-          ).json()
-        ).zip;
-        rememberFilters();
-        await listings();
-      } catch (e) {
-        alert(e.message);
-      }
-    },
-    () => alert("Location unavailable. Enter a ZIP code instead."),
-  );
+// About a block is precise enough to find a ZIP code.
+const findZip = () =>
+  new Promise((resolve, reject) => {
+    if (!navigator.geolocation)
+      return reject(Error("Location unavailable. Enter a ZIP code instead."));
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) =>
+        api(
+          "zip?lat=" + coords.latitude.toFixed(3) + "&lon=" + coords.longitude.toFixed(3),
+        )
+          .then((res) => res.json())
+          .then(({ zip }) => resolve(zip), reject),
+      () => reject(Error("Location unavailable. Enter a ZIP code instead.")),
+      { timeout: 15000, maximumAge: 600000 },
+    );
+  });
+$("locate").onclick = async () => {
+  try {
+    $("zip").value = await findZip();
+    located = true;
+    rememberFilters();
+    await listings();
+  } catch (e) {
+    alert(e.message);
+  }
+};
+// The location button in the header sets the same ZIP and radius as the filters.
+let afterPlace;
+function openPlace(then) {
+  afterPlace = then;
+  const dialog = $("placePicker");
+  $("placeZip").value = located && !areas.length ? $("zip").value : "";
+  $("placeRadius").innerHTML = $("radius").innerHTML;
+  $("placeRadius").value = $("radius").value;
+  $("placeError").textContent = "";
+  syncPickers();
+  dialog.showModal();
+  const { right, bottom } = $("placeButton").getBoundingClientRect();
+  dialog.style.left =
+    Math.max(12, Math.min(right, innerWidth - 12) - dialog.offsetWidth) + "px";
+  dialog.style.top = bottom + 10 + "px";
+}
+function usePlace(names) {
+  $("placePicker").close();
+  const then = afterPlace;
+  if (onHome()) {
+    located = true;
+    locationMode(names);
+    rememberFilters();
+    if (then) then();
+    else homepage.refresh();
+  } else changeLocation(names);
+}
+$("placeButton").onclick = () => openPlace();
+$("closePlace").onclick = () => $("placePicker").close();
+$("placePicker").onclick = (e) => {
+  if (e.target === $("placePicker")) $("placePicker").close();
+};
+$("placeForm").onsubmit = (e) => {
+  e.preventDefault();
+  $("zip").value = $("placeZip").value;
+  $("radius").value = $("placeRadius").value;
+  usePlace([]);
+};
+$("placeLocate").onclick = async () => {
+  const button = $("placeLocate");
+  button.disabled = true;
+  $("placeError").textContent = "Finding you…";
+  try {
+    const zip = await findZip();
+    if (!$("placePicker").open) return;
+    $("zip").value = zip;
+    $("radius").value = $("placeRadius").value;
+    usePlace([]);
+  } catch (e) {
+    $("placeError").textContent = e.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+$("placeAreas").onclick = () => {
+  $("placePicker").close();
+  pickAreas(lastAreas, modal, icon, (names) => {
+    $("modal").close();
+    usePlace(names);
+  });
+};
 const positions = {
   anywhere: ["Anywhere", "Consider seats throughout the theater."],
   center: [
@@ -2527,6 +2621,7 @@ function currentMovie() {
 }
 const advancedFields = all("#advanced input, #advanced select");
 function rememberFilters() {
+  showPlace();
   const advanced = {};
   for (const field of advancedFields) {
     advanced[field.id] =
@@ -2553,6 +2648,7 @@ function rememberFilters() {
     radius: $("radius").value,
     areas,
     lastAreas,
+    located,
     party: +$("party").value,
     flex,
     zone,
@@ -2612,6 +2708,7 @@ function restoreFilters() {
 }
 restoreFilters();
 arrangeControls();
+showPlace();
 // Save edits even when the user reloads before pressing Find seats. Modal
 // drafts are committed by their own Apply handlers.
 $("filters").addEventListener("input", (event) => {
@@ -2676,29 +2773,6 @@ function enterSearch(saved, selection) {
   search(false, true);
 }
 
-function homeLocation(refresh) {
-  modal("Search area", `<form id="homePlace">
-    <label>US ZIP code<input id="homeZip" inputmode="numeric" required pattern="[0-9]{5}" maxlength="5" value="${esc($("zip").value)}"></label>
-    <label>Within<select id="homeRadius">${$("radius").innerHTML}</select></label>
-    <button class="primary">Use ZIP code</button>
-    <button type="button" id="homeAreas">Choose New York areas</button></form>`);
-  $("homeRadius").value = $("radius").value;
-  syncPickers();
-  const update = (names) => {
-    $("modal").close();
-    locationMode(names);
-    rememberFilters();
-    refresh();
-  };
-  $("homePlace").onsubmit = (event) => {
-    event.preventDefault();
-    $("zip").value = $("homeZip").value;
-    $("radius").value = $("homeRadius").value;
-    update([]);
-  };
-  $("homeAreas").onclick = () => pickAreas(lastAreas, modal, icon, update);
-}
-
 async function checkShowing(show, signal) {
   let map;
   if (hosted) {
@@ -2722,12 +2796,13 @@ if (!sharedTab && !["#explore", "#saved"].includes(location.hash)) {
   $("homeLink").setAttribute("aria-current", "page");
   homepage = createHome({
     icon, esc, title, today, modal, inspect, checkShowing, groupLabel,
-    homeLocation, captionAllowed, choose: (selection) => enterSearch(false, selection),
+    located: () => located, askLocation: openPlace, captionAllowed, choose: (selection) => enterSearch(false, selection),
     locationName: () => areas.length ? areaLabel(areas) : $("zip").value,
     party: () => +$("party").value,
     load: async (start, end) => {
       const query = listingQuery({areas, zip: $("zip").value, radius: $("radius").value, start, end});
       const data = hosted || areas.length ? await loadDays(query) : await (await api("shows?" + query)).json();
+      if (located) notePlace(data.place);
       return data;
     },
   });

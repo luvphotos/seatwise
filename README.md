@@ -6,11 +6,13 @@ MovieSeats puts those charts side by side. Pick a movie, draw where you'd like t
 
 ## Home
 
-Home lists nearby movies for today, tomorrow, the weekend or the next seven days. Choose a poster to find seats or open a theater to search one location. **Explore** opens the full search. The MovieSeats logo takes you back home. The large feature at the top shows the soonest showing in each of a movie's best formats. Select one to open that theater, or pick another poster to change movies. To search a different place, use **Change area** beside **Top theaters near you**.
+Home lists nearby movies for today, tomorrow, the weekend or the next seven days. Choose a poster to find seats or open a theater to search one location. **Explore** opens the full search. The MovieSeats logo takes you back home. The large picture at the top names a movie's best formats and scores. Use the arrows or swipe to change movies.
+
+The location button in the top bar takes your current location, a ZIP code and radius, or New York areas. It sets the same location that the filters and AI search use. Until you choose one, Home shows only movies, formats and scores, and **Find seats** asks for it first. **Use my location** sends coordinates rounded to about a block, which OpenStreetMap turns into a ZIP code.
 
 The IMAX 70mm schedule includes only showings labeled IMAX 70mm. Opening Home requests listings, with no seat maps. **Check next** checks up to five maps in order and stops on a match. A missing map means availability is unknown.
 
-[Home](web/home.js) links to official trailers and loads landscape artwork from [Disney](https://movies.disney.com/avengers-doomsday), [Warner Bros.](https://www.dunemovie.com/) and [Lionsgate](https://hungergames.movie/). The review percentages are a dated editorial snapshot. Each links to its source on Rotten Tomatoes. Update the date alongside the scores. Movies without a verified score still appear. If a site removes its artwork, the hero shows the poster instead.
+[Home](web/home.js) links to official trailers. Its large pictures come from [Disney](https://movies.disney.com/avengers-doomsday) and [Lionsgate](https://hungergames.movie/), plus `web/dune-standoff.webp` for Dune. If a picture stops loading, the movie's poster takes its place. The Rotten Tomatoes and Metacritic scores are a dated snapshot entered by hand, and each links to its source. Update the date alongside them, and check the release year on both pages because older films share some titles. Their names appear as text because Rotten Tomatoes asks sites to request permission before using its logos. Movies without verified scores still appear.
 
 ## Run MovieSeats
 

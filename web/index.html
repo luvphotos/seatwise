@@ -35,8 +35,8 @@
     />
     <meta name="twitter:card" content="summary_large_image" />
     <script src="theme.js"></script>
-    <link rel="stylesheet" href="style.css?v=20261218-29" />
-    <link rel="stylesheet" href="home.css?v=5" />
+    <link rel="stylesheet" href="style.css?v=20261218-30" />
+    <link rel="stylesheet" href="home.css?v=6" />
   </head>
   <body>
     <header>
@@ -57,6 +57,9 @@
           <i data-i="bookmark"></i>Saved <span id="savedCount">0</span>
         </button>
       </nav>
+      <button id="placeButton" aria-haspopup="dialog">
+        <i data-i="map-pin"></i><span id="placeText">Set location</span>
+      </button>
       <button id="quick" aria-label="AI search">
         <i data-i="sparkles"></i>AI search
       </button>
@@ -64,6 +67,22 @@
         <span id="themeIcon" aria-hidden="true"></span><span>Theme</span>
       </button>
     </header>
+    <dialog id="placePicker" aria-labelledby="placeTitle">
+      <div class="line">
+        <h2 id="placeTitle">Your location</h2>
+        <button class="icon" id="closePlace" aria-label="Close location"><i data-i="x"></i></button>
+      </div>
+      <form id="placeForm">
+        <button type="button" class="primary" id="placeLocate"><i data-i="locate-fixed"></i>Use my location</button>
+        <div class="pair">
+          <label>ZIP code<input id="placeZip" required pattern="[0-9]{5}" maxlength="5" inputmode="numeric" autocomplete="postal-code" placeholder="10001" title="Enter a 5-digit US ZIP code" /></label>
+          <label>Within<select id="placeRadius"></select></label>
+        </div>
+        <p id="placeError" role="status"></p>
+        <button>Save</button>
+        <button type="button" class="link" id="placeAreas">Choose New York areas instead</button>
+      </form>
+    </dialog>
     <dialog id="appearance" aria-labelledby="appearanceTitle">
       <div class="line">
         <h2 id="appearanceTitle">Appearance</h2>
@@ -457,6 +476,6 @@
       </div>
       <div id="content"></div>
     </dialog>
-    <script type="module" src="main.js?v=20261218-41"></script>
+    <script type="module" src="main.js?v=20261218-42"></script>
   </body>
 </html>
