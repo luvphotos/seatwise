@@ -67,7 +67,8 @@ test("picks from two movies and the manual search all become cards", async (t) =
   // s1 is the manual card; s2 and s3 came from the search.
   assert.deepEqual(turn.matches.map((m) => m.id), [id(3), id(2), id(1)]);
   assert.deepEqual(turn.matches[0].group.map((s) => s.id), ["B8", "B9"]);
-  assert.deepEqual(painted.at(-1), [id(3), id(2), id(1)]);
+  // The board changes once, when the answer is ready.
+  assert.deepEqual(painted, [[id(3), id(2), id(1)]]);
   assert.equal(agent.currentMovie(), "Other");
   assert.equal(agent.inspect(turn.matches[1]), true);
 });

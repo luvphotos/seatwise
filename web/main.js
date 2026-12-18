@@ -23,6 +23,8 @@ import { centerCell, prepare, rank, roomScore } from "./ranking.mjs?v=5";
 import { pickGroups, groupSummary } from "./group-picker.js";
 import { createAgent } from "./agent-session.js";
 import { openChat } from "./chat.js";
+import { calm } from "./reveal.mjs";
+import { sizeChat } from "./resize.js";
 
 import {
   arrangements,
@@ -187,7 +189,11 @@ let catalog = [],
   page = 1,
   onlySaved = false;
 if (!views.includes(view) || view === "Compare") view = "Grid";
+// `results` is what the board shows: the manual search's matches, or the
+// Quick search's while `board` is set.
 let results = [],
+  matched = [],
+  board = null,
   candidates = [],
   maps = new Map(),
   prefs = {},
@@ -317,6 +323,12 @@ function priorityOrder(a, b) {
   return preferenceHits.get(b.id).length - preferenceHits.get(a.id).length;
 }
 function priorityTag(show) {
+  if (show.agent)
+    return show.featured
+      ? '<div class="priorityTag">' +
+          icon("sparkles", 13) +
+          "<span>Claude’s pick</span></div>"
+      : "";
   if (show.reasons?.length)
     return '<div class="tradeoff">' + esc(show.reasons.join(" · ")) + "</div>";
   const labels = preferenceHits.get(show.id);
@@ -770,36 +782,49 @@ function matches() {
     },
   );
 }
-function banner() {
-  const s = activeShow;
-  $("movieInfo").innerHTML =
+function hero(s, { eyebrow, heading, start, end, seats }) {
+  return (
     '<div class="hero">' +
     (s?.poster ? '<img alt="" src="' + esc(s.poster) + '">' : "") +
     '<div><div class="eyebrow">' +
-    esc(place) +
-    (prefs.byArea
-      ? ""
-      : ' <span class="radiusLabel">· &nbsp;' + prefs.radius + " mi</span>") +
+    eyebrow +
     "</div><h1>" +
-    esc(title(s?.movieTitle || "Choose a movie")) +
+    esc(heading) +
     '</h1><div class="meta"><span>' +
     icon("calendar-days", 15) +
-    day($("start").value) +
-    ($("end").value !== $("start").value ? " – " + day($("end").value) : "") +
+    day(start) +
+    (end !== start ? " – " + day(end) : "") +
     "</span><span>" +
     icon("armchair", 16) +
-    prefs.party +
-    " seat" +
-    (prefs.party > 1
-      ? flexible(prefs.flex, prefs.party)
-        ? "s · flexible"
-        : "s together"
-      : "") +
+    esc(seats) +
     "</span>" +
     (s?.runtime
       ? "<span>" + icon("clock-3", 15) + esc(s.runtime) + "</span>"
       : "") +
-    '</div></div><button id="shareSearch" aria-label="Share search" title="Share search"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12 3v12m-5-7 5-5 5 5M5 12H3v9h18v-9h-2"/></svg><span>Share</span></button></div>';
+    "</div></div>"
+  );
+}
+const seatCount = (party, split) =>
+  party +
+  " seat" +
+  (party > 1 ? (split ? "s · flexible" : "s together") : "");
+function banner() {
+  const s = activeShow;
+  $("movieInfo").innerHTML = hero(s, {
+    eyebrow:
+      esc(place) +
+      (prefs.byArea
+        ? ""
+        : ' <span class="radiusLabel">· &nbsp;' + prefs.radius + " mi</span>"),
+    heading: title(s?.movieTitle || "Choose a movie"),
+    start: $("start").value,
+    end: $("end").value,
+    seats: seatCount(prefs.party, flexible(prefs.flex, prefs.party)),
+  });
+  $("movieInfo").firstElementChild.insertAdjacentHTML(
+    "beforeend",
+    '<button id="shareSearch" aria-label="Share search" title="Share search"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12 3v12m-5-7 5-5 5 5M5 12H3v9h18v-9h-2"/></svg><span>Share</span></button>',
+  );
   $("shareSearch").onclick = shareResults;
 }
 function shareResults() {
@@ -864,7 +889,7 @@ async function search(refresh = false, initial = false, keepPanel = false) {
     if (initial || key() !== listingKey) {
       activeShow = null;
       candidates = [];
-      results = [];
+      matched = [];
       compare.clear();
       $("compareNow").hidden = true;
       for (const canvas of all("#results canvas")) observer.unobserve(canvas);
@@ -921,6 +946,7 @@ async function search(refresh = false, initial = false, keepPanel = false) {
     );
   } catch (e) {
     if (seq !== sequence) return;
+    if (board) return;
     $("progress").textContent = e.message;
     if (!activeShow) {
       const empty = e.message.startsWith("No showtimes found");
@@ -985,7 +1011,7 @@ function nextBest(show, map) {
   return reasons.length ? { ...result, reasons } : undefined;
 }
 function weakResults() {
-  return !results.some((r) => r.seat >= 80);
+  return !matched.some((r) => r.seat >= 80);
 }
 async function prepareAlternatives() {
   const state = backup;
@@ -994,10 +1020,10 @@ async function prepareAlternatives() {
   state.controller?.abort();
   state.loading = false;
   state.originalPrefs = prefs;
-  const allowOffCenter = prefs.zone === "center" && !results.length;
+  const allowOffCenter = prefs.zone === "center" && !matched.length;
   const floor = allowOffCenter
     ? 0
-    : Math.max(70, ...results.map((r) => r.seat + 1));
+    : Math.max(70, ...matched.map((r) => r.seat + 1));
   state.looser = {
     ...state.looser,
     allowOffCenter,
@@ -1050,6 +1076,7 @@ function showAlternativeButton() {
   const el = $("alternatives");
   el.hidden = true;
   if (
+    board ||
     onlySaved ||
     view === "Compare" ||
     (!backup.visible &&
@@ -1083,7 +1110,7 @@ function showAlternativeButton() {
               : flexible(prefs.flex, prefs.party)
                 ? " seats."
                 : " seats together.")
-          : results.length
+          : matched.length
             ? " with better seats."
             : " with good seats.")
       : "Check other showings for better seats without changing your filters.";
@@ -1115,7 +1142,7 @@ $("alternatives").onclick = (e) => {
   message = "";
   updatePriority();
   render();
-  if (backup.visible && !results.length && maps.size < candidates.length)
+  if (backup.visible && !matched.length && maps.size < candidates.length)
     load();
 };
 async function load(refresh = false, count = 36) {
@@ -1253,11 +1280,11 @@ const observer = new ResizeObserver((entries) => {
   }
 });
 
-function renderCards(rows, streaming, root = $("results")) {
-  const manual = root.id === "results";
+function renderCards(rows, streaming) {
+  const root = $("results");
   const groups = new Map();
   for (const row of rows) {
-    const key = manual && view === "Calendar" ? row.date : "";
+    const key = view === "Calendar" ? row.date : "";
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(row);
   }
@@ -1279,7 +1306,7 @@ function renderCards(rows, streaming, root = $("results")) {
   for (const [date, items] of groups) {
     const section = containers.get(date) || document.createElement("div");
     section.dataset.section = date;
-    section.className = manual && view === "List" ? "list" : "grid";
+    section.className = view === "List" ? "list" : "grid";
     if (date) {
       const heading = section.previousElementSibling?.matches("h2.day")
         ? section.previousElementSibling
@@ -1287,7 +1314,10 @@ function renderCards(rows, streaming, root = $("results")) {
       heading.className = "day";
       if (!heading.textContent) heading.textContent = day(date);
       place(heading);
-      items.sort((a, b) => priorityOrder(a, b) || a.time.localeCompare(b.time));
+      items.sort(
+        (a, b) =>
+          (board ? 0 : priorityOrder(a, b)) || a.time.localeCompare(b.time),
+      );
     }
     place(section);
     let next = section.firstElementChild;
@@ -1334,6 +1364,7 @@ function renderCards(rows, streaming, root = $("results")) {
 }
 function badges(r) {
   const picked = (f) =>
+    !r.agent &&
     prefs.formats?.length && matchesFormats({ format: f }, prefs.formats);
   return (
     '<div class="formatBadges">' +
@@ -1356,15 +1387,12 @@ function badges(r) {
     "</div>"
   );
 }
+// Quick search can find several movies at once.
+const film = (r) =>
+  board?.mixed ? `<div class="film">${esc(title(r.movieTitle))}</div>` : "";
 function card(r) {
-  if (r.agent)
-    return `<article class="card" data-id="${esc(r.id)}">
- <div class="head"><h3>${esc(r.name)}</h3><div class="meta">${day(r.date)} · <b>${esc(r.displayTime)}</b></div></div>
- <button class="map" aria-label="View seats at ${esc(r.name)}"><canvas></canvas><span class="zoom">${icon("maximize-2", 14)}</span></button>
- <div class="tail"><strong>${esc(groupLabel(r))}</strong>${badges(r)}<div class="meta">Seat quality ${r.seat}/100 · ${Math.round(r.busy)}% unavailable</div><div class="actions"><button class="link">Seat map</button>${link(r)}</div></div></article>`;
-
   return `<article class="card" data-id="${esc(r.id)}">
- <div class="head">${priorityTag(r)}<div class="line"><h3 title="${esc(r.name)}">${esc(r.name)}</h3>${button("save", "Save this screening", "bookmark", favorites.has(r.id))}</div>
+ <div class="head">${priorityTag(r)}<div class="line"><h3 title="${esc(r.name)}">${esc(r.name)}</h3>${button("save", "Save this screening", "bookmark", favorites.has(r.id))}</div>${film(r)}
  <div class="meta">${day(r.date)} · <b>${r.displayTime}</b><span class="distance"> · ${r.area ? esc(r.area) : r.miles + " mi"}</span></div></div>
  <button class="map" data-action="open" aria-label="View seats at ${esc(r.name)}"><canvas></canvas><span class="zoom">${icon("maximize-2", 14)}</span></button>
  <div class="tail"><div class="line"><strong>${esc(groupLabel(r))}</strong><span class="match">${Math.round(r.score)}% match</span></div>
@@ -1392,7 +1420,7 @@ function table(rows) {
     rows
       .map(
         (r) =>
-          `<tr data-id="${esc(r.id)}"><td>${priorityTag(r)}${esc(r.name)} · ${r.area ? esc(r.area) : r.miles + " mi"}</td><td>${day(r.date)} · ${r.displayTime}</td><td>${badges(r)}</td><td><button class="link" data-action="open">${esc(groupLabel(r))}</button>${r.split ? " · " + placementName(r) : ""}</td><td>${r.seat}</td><td>${r.room}</td><td>${Math.round(r.busy)}%</td><td>${Math.round(r.score)}%</td><td>${link(r)}</td></tr>`,
+          `<tr data-id="${esc(r.id)}"><td>${priorityTag(r)}${film(r)}${esc(r.name)} · ${r.area ? esc(r.area) : r.miles + " mi"}</td><td>${day(r.date)} · ${r.displayTime}</td><td>${badges(r)}</td><td><button class="link" data-action="open">${esc(groupLabel(r))}</button>${r.split ? " · " + placementName(r) : ""}</td><td>${r.seat}</td><td>${r.room}</td><td>${Math.round(r.busy)}%</td><td>${Math.round(r.score)}%</td><td>${link(r)}</td></tr>`,
       )
       .join("") +
     "</tbody></table>"
@@ -1454,8 +1482,37 @@ function emptySearchMessage() {
   );
 }
 let displayOrder = new Map();
+// Slide cards to their new places and bring new ones in gently.
+function settleCards(change) {
+  if (calm.matches || document.hidden) return change();
+  const cards = () => all("#results .card");
+  const old = new Map(
+    cards().map((node) => [node.dataset.id, node.getBoundingClientRect()]),
+  );
+  change();
+  const timing = { duration: 340, easing: "cubic-bezier(.2,.7,.2,1)" };
+  let added = 0;
+  const spots = cards().map((node) => [node, node.getBoundingClientRect()]);
+  for (const [node, to] of spots) {
+    if (to.top > innerHeight || to.bottom < 0) continue;
+    const from = old.get(node.dataset.id);
+    if (!from)
+      node.animate(
+        [{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }],
+        { ...timing, delay: Math.min(added++, 8) * 45, fill: "backwards" },
+      );
+    else if (from.left !== to.left || from.top !== to.top)
+      node.animate(
+        [
+          { transform: `translate(${from.left - to.left}px,${from.top - to.top}px)` },
+          { transform: "none" },
+        ],
+        timing,
+      );
+  }
+}
 function render(streaming = false) {
-  if (!activeShow) return;
+  if (!activeShow && !board) return;
   const sort = $("sort").value;
   const time = (r) => r.date + r.time;
   const order = (a, b) =>
@@ -1464,7 +1521,7 @@ function render(streaming = false) {
       : ["busy", "miles"].includes(sort)
         ? a[sort] - b[sort]
         : b[sort] - a[sort];
-  results = candidates
+  matched = candidates
     .flatMap((s) => {
       const m = maps.get(s.id);
       if (!m?.layout) return [];
@@ -1490,6 +1547,21 @@ function render(streaming = false) {
         order(a, b) ||
         b.score - a.score,
     );
+  results = matched;
+  if (board) {
+    // The session already has Claude's picks first, then the best matches.
+    results = board.state.results
+      .slice()
+      .sort(
+        (a, b) =>
+          Number(pins.has(b.id)) - Number(pins.has(a.id)) ||
+          (sort === "score" ? 0 : order(a, b)),
+      );
+    board.mixed = new Set(results.map((r) => r.movieTitle)).size > 1;
+  }
+  const pool = board?.state.candidates ?? candidates,
+    loaded = board?.state.maps ?? maps,
+    loading = board ? board.running : busy;
   const visible = results.filter(
     (r) =>
       !hidden.has(r.id) &&
@@ -1545,9 +1617,9 @@ function render(streaming = false) {
     b.setAttribute("aria-pressed", active);
   }
   $("savedCount").textContent = favorites.size;
-  const failed = [...maps.values()].filter((m) => m.failed).length,
-    missing = [...maps.values()].filter((m) => m.unavailable).length;
-  const remaining = candidates.length - maps.size;
+  const failed = [...loaded.values()].filter((m) => m.failed).length,
+    missing = [...loaded.values()].filter((m) => m.unavailable).length;
+  const remaining = pool.length - loaded.size;
   $("progress").innerHTML =
     "<b>" +
     visible.length +
@@ -1555,12 +1627,13 @@ function render(streaming = false) {
     " match" +
     (visible.length === 1 ? "" : "es") +
     '</b> <span class="checked">' +
-    (busy ? "Checking " : "Checked ") +
-    maps.size +
+    (loading ? "Checking " : "Checked ") +
+    loaded.size +
     " of " +
-    candidates.length +
+    pool.length +
     " showtimes</span>" +
-    ((prefs.formats?.length && !backup.visible) || prefs.excluded?.length
+    (!board &&
+    ((prefs.formats?.length && !backup.visible) || prefs.excluded?.length)
       ? " · " +
         esc(summary(backup.visible ? [] : prefs.formats, prefs.excluded))
       : "") +
@@ -1569,11 +1642,11 @@ function render(streaming = false) {
     (heat ? " · Heatmap on" : "") +
     (compare.size && !phone.matches ? " · " + compare.size + " selected" : "") +
     " " +
-    esc(message);
+    esc(board ? "" : message);
   showAlternativeButton();
   const empty = () => {
     let heading, detail;
-    if (busy) {
+    if (loading) {
       heading = "Checking seat maps…";
       detail = "Results appear as soon as seats are found.";
     } else if (view === "Compare") {
@@ -1586,6 +1659,11 @@ function render(streaming = false) {
     } else if (results.length) {
       heading = "All matches are hidden";
       detail = "Use Unhide all to bring them back.";
+    } else if (board) {
+      heading = "No seats fit this request yet";
+      detail =
+        "Tell Claude what can change" +
+        (remaining ? ", or check more showtimes below." : ".");
     } else if (
       !backup.visible &&
       prefs.zone === "center" &&
@@ -1656,18 +1734,23 @@ function render(streaming = false) {
     (last > 1
       ? `<button id="prev" ${page === 1 ? "disabled" : ""}>Previous</button>${page} / ${last}<button id="next" ${page === last ? "disabled" : ""}>Next</button>`
       : "") +
-    (remaining && !busy
+    (remaining && !loading
       ? '<button class="primary" id="load">Check ' +
         Math.min(36, remaining) +
         ' more showtimes</button><button id="loadAll">Check all remaining (' +
         remaining +
         ")</button>"
       : "") +
-    (busy ? '<button id="stop">Stop</button>' : "") +
+    (loading ? '<button id="stop">Stop</button>' : "") +
     (hidden.size ? '<button id="restore">Unhide all</button>' : "");
 }
 $("more").onclick = async (e) => {
   const id = e.target.id;
+  if (board) {
+    if (id === "load") return chat?.check();
+    if (id === "loadAll") return chat?.check(true);
+    if (id === "stop") return board.stop?.();
+  }
   if (id === "load") return load();
   if (id === "loadAll") {
     const seq = sequence;
@@ -2121,7 +2204,7 @@ function quickSettings() {
   };
 }
 function chatRows() {
-  const shown = results.filter(
+  const shown = matched.filter(
     (r) =>
       !hidden.has(r.id) &&
       (!onlySaved || favorites.has(r.id)) &&
@@ -2131,40 +2214,59 @@ function chatRows() {
     (a, b) => Number(compare.has(b.id)) - Number(compare.has(a.id)),
   );
 }
-const agentBoard = document.createElement("section");
+const agentBoard = document.createElement("div");
 agentBoard.id = "agentBoard";
 agentBoard.hidden = true;
-agentBoard.innerHTML =
-  '<div class="line"><h2>Quick search</h2><button class="link" id="resumeChat">Open chat</button><button id="stopAgent">Stop</button></div><p id="agentStatus"></p><div id="agentResults"></div>';
-document.querySelector("main").prepend(agentBoard);
-$("resumeChat").onclick = () => $("quick").click();
-let agentRows = [];
-$("agentResults").onclick = (e) => {
-  const node = e.target.closest(".card");
-  if (!node || e.target.closest("a")) return;
-  const row = agentRows.find((r) => r.id === node.dataset.id);
-  if (row) inspect(row);
-};
-function paintAgent(state, status, running, stop) {
-  agentBoard.hidden = !state;
-  document.querySelector("main").classList.toggle("agentActive", !!state);
-  if (!state) {
-    for (const c of all("#agentResults canvas")) observer.unobserve(c);
-    $("agentResults").replaceChildren();
-    agentRows = [];
+$("movieInfo").after(agentBoard);
+function paintAgent(state, { running = false, stop } = {}) {
+  const last = board;
+  if (!state && !last) return;
+  board = state && { state, running, stop };
+  const main = document.querySelector("main");
+  main.classList.toggle("agentActive", !!board);
+  agentBoard.hidden = !board;
+  if (!board) {
+    // Back to the manual search, exactly as it was left.
+    page = 1;
+    if (activeShow) render();
+    else search(false, false, true);
     return;
   }
-  $("stopAgent").hidden = !running;
-  $("stopAgent").onclick = stop ?? null;
-  $("agentStatus").textContent = status;
-  const positions = new Map(agentRows.map((r, i) => [r.id, i]));
-  agentRows = state.results.slice();
-  if (running)
-    agentRows.sort(
-      (a, b) =>
-        (positions.get(a.id) ?? Infinity) - (positions.get(b.id) ?? Infinity),
+  if (last?.state !== state) {
+    page = 1;
+    onlySaved = false;
+    displayOrder = new Map();
+    if (view === "Compare") view = "Grid";
+  }
+  settleCards(() => render(running));
+  const { p } = state;
+  const titles = unique(
+    (results.length ? results : state.candidates).map((r) => title(r.movieTitle)),
+  );
+  const html = hero(
+    state.shows.get(results[0]?.id) ?? state.candidates[0],
+    {
+      eyebrow:
+        "Quick search · " +
+        esc(p.areas.length ? p.areas.join(", ") : p.zip + " · " + p.radius + " mi"),
+      heading:
+        titles.length > 2
+          ? titles[0] + " and " + (titles.length - 1) + " more"
+          : titles.join(" · "),
+      start: p.start,
+      end: p.end,
+      seats: seatCount(+p.party, p.blocks || p.layouts.length),
+    },
+  );
+  if (agentBoard.dataset.html !== html) {
+    agentBoard.dataset.html = html;
+    agentBoard.innerHTML = html;
+    agentBoard.firstElementChild.insertAdjacentHTML(
+      "beforeend",
+      '<button class="link" id="resumeChat">Open chat</button>',
     );
-  renderCards(agentRows, running, $("agentResults"));
+    $("resumeChat").onclick = () => $("quick").click();
+  }
 }
 const agent = createAgent({
   seed: () =>
@@ -2196,11 +2298,24 @@ const agent = createAgent({
   paint: paintAgent,
   inspect,
 });
-let closeChat;
+let chat;
+const chatSizer = document.createElement("div");
+chatSizer.id = "chatSizer";
+chatSizer.tabIndex = 0;
+chatSizer.title = "Drag to resize the chat";
+for (const [name, value] of Object.entries({
+  role: "separator",
+  "aria-orientation": "vertical",
+  "aria-label": "Chat width",
+}))
+  chatSizer.setAttribute(name, value);
+document.querySelector(".shell main").before(chatSizer);
+sizeChat(document.querySelector(".shell"), chatSizer, () => render());
 function leaveChat() {
+  document.body.classList.remove("chatting");
+  chat?.close();
+  chat = null;
   paintAgent(null);
-  closeChat?.();
-  closeChat = null;
   $("filters").hidden = false;
   $("quick").setAttribute("aria-pressed", "false");
 }
@@ -2212,17 +2327,21 @@ $("quick").onclick = () => {
   if (hosted) {
     document.body.classList.remove("collapsed");
     if (phone.matches) $("phoneFilters").showModal();
-    if (closeChat) {
+    if (chat) {
       $("prompt").focus();
       return;
     }
     $("filters").hidden = true;
     $("quick").setAttribute("aria-pressed", "true");
+    document.body.classList.add("chatting");
     agent.resume();
-    closeChat = openChat({
+    chat = openChat({
       icon,
       api,
       ...agent,
+      today,
+      working: (on) =>
+        document.querySelector("main").classList.toggle("looking", on),
       showResults: showChatResults,
       back: () => {
         leaveChat();

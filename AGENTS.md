@@ -54,5 +54,6 @@ Updated 2026-12-18. Replace this section when it changes; Git keeps the history.
 - **To roll back:** `2b913a68-d30a-4610-8ce2-b45f16adf109` (`717a7f7`) is the version before the rebuild. Ask the owner first.
 - **Active branch:** `claude/magical-fermi-v64onl`. Not merged into `main` yet, so `main` is behind the live site.
 - **Keep every tool field required** in `worker/assistant.ts`. When the dates were optional, Claude kept leaving them out and repeated the same search.
-- **Known problem:** with a long movie title, **Clear chat** is pushed outside the Quick search panel once **Undo** appears (seen at a 1024 px wide window). The owner asked for no UI changes in this work, so leave it unless asked.
-- **Next:** ask the owner about merging into `main`. Broad requests take over 20 seconds, so speed is the next thing to improve.
+- **Not deployed yet:** the new Quick search interface on the active branch. Replies stream in with the real steps listed, the chat can be resized on a computer, and Quick search results use the regular results board and toolbar. It was tried in a local browser with real listings and scripted Claude replies.
+- **Check first after deploying it:** the reply should appear gradually. The Worker asks for `eager_input_streaming` on `show_results` together with `strict`, which hasn't been tried against the real API. If it is refused, the Worker retries without it and the reply arrives in one piece.
+- **Next:** deploy the new interface when the owner says so, then ask about merging into `main`. Broad requests take over 20 seconds, so speed is the next thing to improve.

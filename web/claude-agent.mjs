@@ -1,6 +1,7 @@
 // Claude works through one chat message as a short tool loop. The Worker keeps
 // the key, instructions and tool list; the browser runs each tool against the
 // listings and seat maps it already loads, then sends the results back.
+import { draftReply } from "./reply-stream.mjs";
 import { plan, investigator } from "./seat-agent.mjs";
 import { validateListing } from "./quick-search.mjs";
 import { attributes } from "./experience.mjs";
@@ -18,12 +19,21 @@ const maxResult = 29000;
 // Each step resends the whole conversation for this message, unchanged, so
 // Claude's thinking stays valid. Ends at show_results, a plain-text answer,
 // or the step limit.
+function passes(verify, picks) {
+  try {
+    verify?.(picks);
+    return true;
+  } catch {
+    return false;
+  }
+}
 export async function runTurn({
   request,
   opening,
   tools,
   signal,
   onStep,
+  onReply,
   verify,
   steps = maxSteps,
 }) {
@@ -31,7 +41,16 @@ export async function runTurn({
   const made = new Set();
   let searched = false;
   for (let step = 0; step < steps; step++) {
-    const { content = [] } = await request({ messages }, signal);
+    // Show the reply as Claude writes it, once its picks have been confirmed.
+    let json = "",
+      confirmed;
+    const { content = [] } = await request({ messages }, signal, (part) => {
+      json += part;
+      const draft = onReply && confirmed !== false && draftReply(json);
+      if (!draft) return;
+      confirmed ??= passes(verify, draft.picks);
+      if (confirmed && draft.reply) onReply(draft.reply);
+    });
     signal?.throwIfAborted();
     const said = content
       .filter((b) => b.type === "text")
@@ -80,7 +99,7 @@ export async function runTurn({
     const last = step >= steps - 2;
     const results = [];
     for (const use of uses) {
-      onStep?.(use.name, use.input ?? {});
+      const finished = onStep?.(use.name, use.input ?? {});
       let output,
         failed = false;
       try {
@@ -99,6 +118,7 @@ export async function runTurn({
         failed = true;
       }
       output = String(output).slice(0, maxResult);
+      if (typeof finished === "function") finished(output, failed);
       if (last)
         output +=
           "\nStep limit reached: call show_results now with the best options so far.";

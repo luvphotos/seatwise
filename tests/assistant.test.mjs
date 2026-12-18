@@ -175,3 +175,57 @@ test("refusals, cut-off replies and provider errors get clear answers", async (t
     );
   assert.equal((await send()).code, "provider-400");
 });
+
+// Anthropic's streaming format, one server-sent event per item.
+const events = (...items) =>
+  new Response(
+    items.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""),
+    { headers: { "Content-Type": "text/event-stream" } },
+  );
+const start = {
+  type: "message_start",
+  message: { id: "m", type: "message", role: "assistant", model: "claude-sonnet-5-5", content: [], stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } },
+};
+const end = (stop_reason) => [
+  { type: "message_delta", delta: { stop_reason }, usage: { output_tokens: 5 } },
+  { type: "message_stop" },
+];
+const call = (index, name, ...parts) => [
+  { type: "content_block_start", index, content_block: { type: "tool_use", id: "t" + index, name, input: {} } },
+  ...parts.map((partial_json) => ({ type: "content_block_delta", index, delta: { type: "input_json_delta", partial_json } })),
+  { type: "content_block_stop", index },
+];
+const lines = async (response) =>
+  (await response.text()).trim().split("\n").map((line) => JSON.parse(line));
+
+test("streaming passes on only the reply, then the whole message", async (t) => {
+  let next;
+  const eager = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const body = JSON.parse(init.body);
+    assert.equal(body.stream, true);
+    eager.push(!!body.tools.find((tool) => tool.name === "show_results").eager_input_streaming);
+    return next(eager.at(-1));
+  });
+  const send = () => assistant(post({ messages: [opening], stream: true }), env());
+  next = () => events(start, ...call(0, "show_results", '{"picks":["s1.1"],"re', 'ply":"Best bet"}'), ...end("tool_use"));
+  const response = await send();
+  assert.match(response.headers.get("content-type"), /ndjson/);
+  const [one, two, last] = await lines(response);
+  assert.deepEqual([one, two], [{ part: '{"picks":["s1.1"],"re' }, { part: 'ply":"Best bet"}' }]);
+  assert.equal(last.stop_reason, "tool_use");
+  assert.deepEqual(last.content[0].input, { picks: ["s1.1"], reply: "Best bet" });
+  next = () => events(start, ...call(0, "find_showtimes", '{"movie":"Dune"}'), ...end("tool_use"));
+  assert.equal((await lines(await send())).length, 1);
+  next = () => events(start, ...end("refusal"));
+  assert.deepEqual((await lines(await send())).map((l) => l.code), ["refusal"]);
+  next = () => Response.json({ type: "error", error: { type: "invalid_request_error", message: "bad" } }, { status: 400 });
+  assert.deepEqual((await lines(await send())).map((l) => l.code), ["provider-400"]);
+  // If only the streaming option is refused, the answer still arrives.
+  const refuse = next;
+  next = (on) => (on ? refuse() : events(start, ...call(0, "show_results", '{"picks":[],"reply":"Hi"}'), ...end("tool_use")));
+  eager.length = 0;
+  t.mock.method(console, "warn", () => {});
+  assert.equal((await lines(await send())).at(-1).content[0].input.reply, "Hi");
+  assert.deepEqual(eager, [true, false]);
+});

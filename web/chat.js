@@ -1,5 +1,7 @@
 import { shortcut } from "./chat-context.mjs";
 import { groupLabel, placementName } from "./grouping.mjs";
+import { stepText } from "./chat-steps.mjs";
+import { calm, createReveal } from "./reveal.mjs";
 const $ = (id) => document.getElementById(id);
 const history = [];
 const examples = [
@@ -26,6 +28,10 @@ export function openChat({
   more,
   top,
   inspect,
+  resume,
+  stop,
+  today,
+  working,
   showResults,
   back,
 }) {
@@ -51,7 +57,9 @@ export function openChat({
     form = $("composer");
   let undo,
     proposal,
-    displayed = [];
+    displayed = [],
+    busy,
+    section;
   const controller = new AbortController(),
     signal = controller.signal;
   $("chatBack").onclick = back;
@@ -66,18 +74,72 @@ export function openChat({
     clear.hidden = !history.length;
     $("chatExamples").hidden = history.length > 0;
   }
+  // Each message and its answer share a section at least as tall as the
+  // chat. The message can then stay at the top while the answer grows below.
+  function begin() {
+    section = add(chat, "section", "", "turn");
+    return section;
+  }
+  function settle(smooth) {
+    chat.scrollTo({
+      top: section.offsetTop - 8,
+      behavior: smooth && !calm.matches ? "smooth" : "instant",
+    });
+  }
   function line(role, text) {
-    const entry = add(chat, "div", text, "bubble " + role);
-    chat.scrollTop = chat.scrollHeight;
-    return entry;
+    return add(section, "div", text, "bubble " + role);
+  }
+  // What Claude is doing now, with each finished step listed underneath.
+  function activity(text) {
+    const box = add(section, "div", "", "work");
+    box.innerHTML = `<button type="button" class="workHead" aria-expanded="true"><span class="spark">${icon("sparkles", 15)}</span><span class="workText" aria-live="off"></span><span class="workMore">${icon("chevron-down", 14)}</span></button><div class="workBody"><ul></ul></div>`;
+    const head = box.querySelector("button"),
+      label = box.querySelector(".workText"),
+      list = box.querySelector("ul");
+    const started = performance.now();
+    const open = (value) => head.setAttribute("aria-expanded", value);
+    head.onclick = () => open(head.getAttribute("aria-expanded") !== "true");
+    function say(next, fade = true) {
+      if (label.textContent === next) return;
+      label.textContent = next;
+      if (fade && !calm.matches)
+        label.animate([{ opacity: 0.2 }, { opacity: 1 }], 260);
+    }
+    say(text, false);
+    return {
+      say,
+      step(text) {
+        const item = add(list, "li", "");
+        item.innerHTML = `<span class="stepIcon">${icon("check", 13)}</span><span></span>`;
+        const words = item.lastElementChild;
+        words.textContent = text;
+        return (text, failed) => {
+          words.textContent = text;
+          item.className = failed ? "failed" : "done";
+        };
+      },
+      finish() {
+        if (!list.childElementCount) return box.remove();
+        const seconds = Math.max(
+          1,
+          Math.round((performance.now() - started) / 1000),
+        );
+        box.classList.add("finished");
+        say("Worked for " + seconds + (seconds === 1 ? " second" : " seconds"));
+        open(false);
+      },
+      remove: () => box.remove(),
+    };
   }
   function results(search, matches) {
     displayed = matches.map((r) => r.id);
-    const box = add(chat, "div", "", "chatMatches");
+    const box = add(section, "div", "", "chatMatches");
+    const films = new Set(matches.map((r) => r.movieTitle));
     for (const r of matches) {
       const b = add(box, "button", "", "chatMatch");
       add(b, "strong", r.name);
       add(b, "b", Math.round(r.score) + "%");
+      if (films.size > 1) add(b, "span", r.movieTitle.replace(/ \(\d{4}\)$/, ""));
       add(
         b,
         "span",
@@ -102,10 +164,8 @@ export function openChat({
       };
     }
     if (search && canLoad()) {
-      add(box, "button", "Check more showtimes").onclick = () =>
-        submit("Check more showtimes", { more: true });
-      add(box, "button", "Check all remaining").onclick = () =>
-        submit("Check all remaining", { all: true, changes: [] });
+      add(box, "button", "Check more showtimes").onclick = () => check();
+      add(box, "button", "Check all remaining").onclick = () => check(true);
     }
     add(
       box,
@@ -113,17 +173,26 @@ export function openChat({
       matches.length ? "View all results" : "View search details",
       "link",
     ).onclick = showResults;
-    chat.scrollTop = chat.scrollHeight;
+    [...box.children].forEach((node, i) => node.style.setProperty("--i", i));
   }
+  const check = (all) =>
+    all
+      ? submit("Check all remaining", { all: true, changes: [] })
+      : submit("Check more showtimes", { more: true });
   function init() {
     chat.replaceChildren();
+    begin();
     caption();
     if (!history.length)
       line(
         "assistant",
         "Ask me about a movie, compare formats, or tell me where you’d like to sit.",
       );
-    for (const turn of history) line(turn.role, turn.text);
+    for (const [i, turn] of history.entries()) {
+      if (i && turn.role === "user") begin();
+      line(turn.role, turn.text);
+    }
+    settle();
     prompt.focus({ preventScroll: true });
   }
   $("undoChat").onclick = () => submit("Undo last change", { undo: true });
@@ -147,18 +216,40 @@ export function openChat({
   prompt.onkeydown = (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
-      if (!send.disabled) form.requestSubmit();
+      if (!busy) form.requestSubmit();
     }
   };
   form.onsubmit = async (e) => {
     e.preventDefault();
     submit(prompt.value.trim());
   };
+  // While Claude works, the send button stops it instead.
+  function occupy(controller) {
+    busy = controller;
+    panel.toggleAttribute("data-busy", !!busy);
+    clear.disabled = $("undoChat").disabled = !!busy;
+    const label = busy ? "Stop" : "Send message";
+    send.innerHTML = busy
+      ? '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><rect width="14" height="14" rx="3" fill="currentColor"/></svg>'
+      : icon("arrow-up", 20);
+    send.title = label;
+    send.setAttribute("aria-label", label);
+  }
+  send.onclick = (e) => {
+    if (!busy) return;
+    e.preventDefault();
+    busy.cancel();
+  };
   async function submit(text, direct) {
-    if (!text || send.disabled) return;
+    if (!text || busy) return;
     const command =
       direct ?? shortcut(text, { suggestion: proposal, undo, more: canLoad() });
-    send.disabled = clear.disabled = $("undoChat").disabled = true;
+    const own = new AbortController();
+    const live = AbortSignal.any([signal, own.signal]);
+    occupy({
+      // Keep the results of a plain map check. Anything else just stops.
+      cancel: () => (command && stop()) || own.abort(),
+    });
     if (!direct) {
       prompt.value = "";
       prompt.style.height = "";
@@ -166,30 +257,44 @@ export function openChat({
     $("chatExamples").hidden = true;
     const oldMatches = chat.querySelector(".chatMatches");
     const oldProposal = chat.querySelector(".chatSuggestion");
+    begin();
     line("user", text);
-    const status = line(
-      "status",
-      command ? "Checking seat maps…" : "Reading your request…",
+    const work = activity(
+      command ? "Checking showtimes and seat maps…" : "Thinking…",
     );
+    settle(true);
     const save = (role, text) => {
       history.push({ role, text });
       if (history.length > 8) history.shift();
     };
-    let timer, response;
+    let timer, response, reveal;
     const watch = () => {
       timer ??= setInterval(() => {
         if (signal.aborted) return;
         const { busy, checked, total, count } = progress();
         if (busy && total)
-          status.textContent =
+          work.say(
             "Checked " +
-            checked +
-            " of " +
-            total +
-            " showtimes · " +
-            count +
-            (count === 1 ? " match" : " matches");
+              checked +
+              " of " +
+              total +
+              " showtimes · " +
+              count +
+              (count === 1 ? " match" : " matches"),
+            false,
+          );
       }, 250);
+    };
+    const say = (text) => {
+      if (!response) {
+        clearInterval(timer);
+        work.finish();
+        response = line("assistant", "");
+        reveal = createReveal(response);
+        chat.setAttribute("aria-busy", "true");
+        live.addEventListener("abort", reveal.flush, { once: true });
+      }
+      reveal.set(text);
     };
     try {
       let answer,
@@ -199,13 +304,12 @@ export function openChat({
         // Quick commands repeat or undo a search without a model call.
         const exhaustive = !!command.all;
         search = true;
-        status.textContent = "Checking showtimes and seat maps…";
         watch();
         const report = command.more
-          ? await more(signal)
+          ? await more(live)
           : await apply(
               command.changes,
-              signal,
+              live,
               command.undo ? undo : null,
               exhaustive,
             );
@@ -216,27 +320,31 @@ export function openChat({
         matches = top();
         answer =
           (command.undo ? "Restored your previous chat search.\n" : "") +
-          report.text;
+          // Checking more keeps the same search, which is already on screen.
+          (command.more || command.all
+            ? report.text.slice(report.text.lastIndexOf("\n") + 1)
+            : report.text);
       } else {
         // Claude looks up showtimes, checks seat maps and picks the results.
         const turn = await converse({
           text,
           displayed,
           api,
-          signal,
+          signal: live,
           history: history
             .slice(-4)
             .map((t) => ({ ...t, text: t.text.slice(0, 500) })),
           onStep(name, input) {
-            if (name === "find_showtimes")
-              status.textContent = "Looking up showtimes…";
-            if (name === "check_seats") {
-              const n = input.showtimes?.length ?? 0;
-              status.textContent =
-                "Checking " + n + (n === 1 ? " seat map…" : " seat maps…");
-              watch();
-            }
+            const { phase, doing, done, after } = stepText(name, input, today);
+            working(true);
+            work.say(phase);
+            const finish = work.step(doing);
+            return (output, failed) => {
+              finish(done(output, failed), failed);
+              work.say(after);
+            };
           },
+          onReply: say,
         });
         if (signal.aborted) return;
         search = turn.searched;
@@ -250,47 +358,54 @@ export function openChat({
             ? turn.report + "\nHere are the best checked options so far."
             : "I couldn’t work that out. Try rephrasing, or use the filters.");
       }
-      const conversation = !search && !matches.length;
-      status.remove();
-      if (!conversation) oldMatches?.remove();
-      oldProposal?.remove();
+      working(false);
       save("user", text);
       save("assistant", answer);
-      response = line("assistant", answer);
+      say(answer);
+      await reveal.end();
+      if (signal.aborted) return;
+      if (search || matches.length) {
+        // Only the newest cards stay live. Hold this answer still while the
+        // old ones above it go.
+        const place = chat.scrollTop - section.offsetTop;
+        oldMatches?.remove();
+        chat.scrollTop = section.offsetTop + place;
+      }
+      oldProposal?.remove();
       if (proposal) {
-        const btn = add(chat, "button", proposal.text, "chatSuggestion");
+        const btn = add(section, "button", proposal.text, "chatSuggestion");
         btn.onclick = () => submit(proposal.text, proposal);
       }
       if (search || matches.length) results(search, matches);
     } catch (err) {
       if (signal.aborted) return;
-      status.textContent = err.message;
+      // Show whatever was found before it stopped.
+      resume();
+      response?.remove();
+      work.remove();
+      line("status", own.signal.aborted ? "Stopped." : err.message);
       if (err.name === "SearchError") {
         save("user", text);
         save("assistant", err.message);
         proposal = null;
         oldProposal?.remove();
       } else if (!direct && !prompt.value) prompt.value = text;
-      chat.scrollTop = chat.scrollHeight;
     } finally {
       clearInterval(timer);
+      working(false);
       if (!signal.aborted) {
-        send.disabled = clear.disabled = $("undoChat").disabled = false;
+        chat.removeAttribute("aria-busy");
+        occupy(null);
         caption();
-        // Measure after the controls and cards are visible. Show the full reply
-        // when possible and keep its first line visible for a long comparison.
-        chat.scrollTop = response
-          ? chat.scrollTop +
-            response.getBoundingClientRect().top -
-            chat.getBoundingClientRect().top -
-            12
-          : chat.scrollHeight;
       }
     }
   }
   init();
-  return () => {
-    controller.abort();
-    panel.remove();
+  return {
+    check,
+    close() {
+      controller.abort();
+      panel.remove();
+    },
   };
 }

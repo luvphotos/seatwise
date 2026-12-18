@@ -3010,6 +3010,7 @@ button:disabled > .groupCheck {
 }
 #quickChat .chatHead .line {
   gap: 7px;
+  min-width: 0;
 }
 .chatMatch b {
   font-variant-numeric: tabular-nums;
@@ -3020,22 +3021,234 @@ button:disabled > .groupCheck {
 .chatMatch:hover {
   border-color: var(--blue);
 }
-#quickChat:has(#fill:disabled) .chatMatches,
-#quickChat:has(#fill:disabled) .chatSuggestion {
-  display: none;
-}
 #quickChat #conversation {
+  position: relative;
   overflow-anchor: none;
 }
+.turn {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.turn:last-child {
+  min-height: calc(100% + 10px);
+}
+#quickChat[data-busy] .turn:not(:last-child) :is(.chatMatches, .chatSuggestion) {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.chatMatches,
+#results {
+  transition: opacity 0.25s;
+}
+.looking #results {
+  opacity: 0.5;
+}
+.work {
+  color: var(--muted);
+  font-size: 13px;
+}
+.workHead {
+  border: 0;
+  background: none;
+  padding: 3px 0;
+  font-weight: 500;
+  text-align: left;
+  justify-content: flex-start;
+}
+.workHead:hover {
+  background: none;
+}
+.spark {
+  display: flex;
+  color: var(--blue);
+}
+.workMore {
+  display: none;
+  transition: transform 0.2s;
+}
+.finished .workMore {
+  display: flex;
+}
+.workHead[aria-expanded="true"] .workMore {
+  transform: rotate(180deg);
+}
+.finished .spark {
+  color: inherit;
+}
+.workBody {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.28s ease, opacity 0.2s;
+}
+.workHead[aria-expanded="false"] + .workBody {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+}
+.workBody ul {
+  min-height: 0;
+  overflow: hidden;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.workBody li {
+  display: flex;
+  gap: 8px;
+  padding: 5px 0 0 1px;
+  line-height: 1.4;
+}
+.stepIcon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-top: 2px;
+  color: var(--blue);
+}
+.stepIcon svg {
+  display: none;
+}
+.done > .stepIcon svg {
+  display: block;
+}
+.failed > .stepIcon::before {
+  content: "–";
+  display: block;
+  color: var(--muted);
+  line-height: 1;
+  text-align: center;
+}
+.workBody li:not(.done, .failed) > .stepIcon {
+  border: 2px solid var(--outline);
+  border-top-color: var(--blue);
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bubble.user,
+  .bubble.status,
+  .work,
+  .workBody li,
+  .chatMatches > *,
+  #agentBoard > * {
+    animation: rise 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+  }
+  .chatMatches > * {
+    animation-delay: calc(var(--i, 0) * 70ms);
+  }
+  .words {
+    animation: appear 0.35s ease-out backwards;
+  }
+  .workBody li:not(.done, .failed) > .stepIcon {
+    animation: spin 0.8s linear infinite;
+  }
+  .work:not(.finished) .spark {
+    animation: glow 1.6s ease-in-out infinite;
+  }
+  .work:not(.finished) .workText {
+    color: transparent;
+    background: linear-gradient(
+        100deg,
+        var(--muted) 35%,
+        var(--ink) 50%,
+        var(--muted) 65%
+      )
+      0 0 / 250% 100%;
+    background-clip: text;
+    animation: shimmer 1.9s linear infinite;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes glow {
+  50% {
+    opacity: 0.45;
+    transform: scale(0.88);
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -50% 0;
+  }
+}
 
-main.agentActive > :not(#agentBoard,footer) {display:none!important}
-#agentBoard {padding-block:12px}
-#agentStatus {white-space:pre-line;line-height:1.65;color:var(--muted);margin:16px 0 24px}
-#agentResults .grid {grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr))}
-#agentResults .card {max-width:530px;cursor:pointer}
-#agentResults .tail strong {overflow-wrap:anywhere}
-#agentResults .actions {justify-content:space-between}
-#agentBoard h2 {margin-right:auto}
+#chatSizer {
+  display: none;
+}
+@media (min-width: 781px) {
+  .chatting aside {
+    width: var(--chat);
+    border-right-color: transparent;
+  }
+  .chatting:not(.collapsed) #chatSizer {
+    display: block;
+    flex: none;
+    position: sticky;
+    top: 68px;
+    z-index: 4;
+    width: 13px;
+    margin: 0 -6px 0 -7px;
+    height: calc(100dvh - 68px);
+    cursor: col-resize;
+    touch-action: none;
+    outline: none;
+    background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat;
+  }
+  #chatSizer::after {
+    content: "";
+    position: absolute;
+    inset: 50% 4px auto;
+    height: 40px;
+    margin-top: -20px;
+    border-radius: 4px;
+    background: var(--outline);
+    transition: background 0.16s, height 0.16s, margin 0.16s;
+  }
+  #chatSizer:is(:hover, :focus-visible)::after,
+  .sizing #chatSizer::after {
+    background: var(--blue);
+    height: 64px;
+    margin-top: -32px;
+  }
+  .sizing,
+  .sizing * {
+    cursor: col-resize !important;
+    user-select: none;
+  }
+  .chatting:not(.collapsed) #resumeChat {
+    display: none;
+  }
+}
+
+.agentActive :is(#movieInfo, #alternatives, #refresh, .sharedNotice) {
+  display: none !important;
+}
+#resumeChat {
+  margin-left: auto;
+  flex: none;
+}
+.film {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 4px;
+}
 
 #shareSearch {
   margin-left: auto;

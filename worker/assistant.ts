@@ -224,8 +224,97 @@ export function checkConversation(messages: unknown) {
   });
 }
 
+type Problem = { detail: string; status: number; code?: string };
 const fail = (detail: string, status: number, code?: string) =>
   Response.json(code ? { detail, code } : { detail }, { status });
+const unavailable = (code: string): Problem => ({
+  detail: "Claude couldn’t respond. Try again or use the search filters.",
+  status: 502,
+  code,
+});
+function problem(error: unknown): Problem {
+  if (error instanceof Anthropic.RateLimitError)
+    return {
+      detail: "Claude is busy right now. Try again in a moment.",
+      status: 503,
+      code: "busy",
+    };
+  if (error instanceof Anthropic.APIConnectionError)
+    return unavailable("connection");
+  if (error instanceof Anthropic.APIError)
+    return unavailable("provider-" + (error.status ?? "error"));
+  return unavailable("response");
+}
+function incomplete({ stop_reason }: Anthropic.Message): Problem | undefined {
+  if (stop_reason === "refusal")
+    return {
+      detail:
+        "Claude can’t help with that request. Try rephrasing it or use the search filters.",
+      status: 422,
+      code: "refusal",
+    };
+  if (stop_reason === "max_tokens") return unavailable("length");
+}
+
+// One JSON object per line: parts of the show_results input as Claude writes
+// it, then the finished message, or a problem in the same shape as fail().
+function relay(client: Anthropic, params: Anthropic.MessageStreamParams) {
+  // Send the reply's words as they are written rather than in one burst. The
+  // browser checks the finished input.
+  const eager = tools.map((tool) =>
+    tool.name === "show_results"
+      ? { ...tool, eager_input_streaming: true }
+      : tool,
+  );
+  let run = client.messages.stream({ ...params, tools: eager });
+  const encoder = new TextEncoder();
+  let open = true;
+  const body = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (item: unknown) => {
+        if (open) controller.enqueue(encoder.encode(JSON.stringify(item) + "\n"));
+      };
+      const pass = async () => {
+        let replying = false;
+        for await (const event of run) {
+          if (event.type === "content_block_start")
+            replying =
+              event.content_block.type === "tool_use" &&
+              event.content_block.name === "show_results";
+          else if (
+            replying &&
+            event.type === "content_block_delta" &&
+            event.delta.type === "input_json_delta"
+          )
+            send({ part: event.delta.partial_json });
+        }
+        const message = await run.finalMessage();
+        const { content, stop_reason } = message;
+        send(incomplete(message) ?? { content, stop_reason });
+      };
+      try {
+        await pass().catch((error) => {
+          if (!open || !(error instanceof Anthropic.BadRequestError)) throw error;
+          // A smoother reply isn't worth losing the answer over.
+          console.warn("Retrying without eager streaming:", error.message);
+          run = client.messages.stream(params);
+          return pass();
+        });
+      } catch (error) {
+        send(problem(error));
+      }
+      if (open) controller.close();
+    },
+    // The person stopped or closed the chat, so stop generating too.
+    cancel() {
+      open = false;
+      run.abort();
+    },
+  });
+  return new Response(body, {
+    headers: { "Content-Type": "application/x-ndjson; charset=utf-8" },
+  });
+}
 
 export async function assistant(request: Request, env: AssistantEnv) {
   const key = env.ANTHROPIC_API_KEY?.trim();
@@ -279,12 +368,6 @@ export async function assistant(request: Request, env: AssistantEnv) {
         : "The site's AI limit has been reached. Search filters still work.",
       429,
     );
-  const unavailable = (code: string) =>
-    fail(
-      "Claude couldn’t respond. Try again or use the search filters.",
-      502,
-      code,
-    );
   const client = new Anthropic({
     apiKey: key,
     // The SDK retries overloads, rate limits and dropped connections once.
@@ -292,38 +375,32 @@ export async function assistant(request: Request, env: AssistantEnv) {
     timeout: 45_000,
     fetch: (url, init) => fetch(url, { ...init, redirect: "manual" }),
   });
+  const params: Anthropic.MessageCreateParamsNonStreaming = {
+    model,
+    max_tokens: maxTokens,
+    // Cache the fixed tools and instructions, and the conversation so far,
+    // so each later step of a turn rereads them at a fraction of the cost.
+    cache_control: { type: "ephemeral" },
+    system: [
+      { type: "text", text: system, cache_control: { type: "ephemeral" } },
+    ],
+    tools,
+    messages: input.messages,
+    output_config: { effort },
+  };
+  if (input.stream === true) return relay(client, params);
+  // Pages opened before replies could stream still expect one JSON object.
+  let issue: Problem | undefined;
   try {
-    const response = await client.messages.create({
-      model,
-      max_tokens: maxTokens,
-      // Cache the fixed tools and instructions, and the conversation so far,
-      // so each later step of a turn rereads them at a fraction of the cost.
-      cache_control: { type: "ephemeral" },
-      system: [
-        { type: "text", text: system, cache_control: { type: "ephemeral" } },
-      ],
-      tools,
-      messages: input.messages,
-      output_config: { effort },
-    });
-    if (response.stop_reason === "refusal")
-      return fail(
-        "Claude can’t help with that request. Try rephrasing it or use the search filters.",
-        422,
-        "refusal",
-      );
-    if (response.stop_reason === "max_tokens") return unavailable("length");
-    return Response.json({
-      content: response.content,
-      stop_reason: response.stop_reason,
-    });
+    const message = await client.messages.create(params);
+    issue = incomplete(message);
+    if (!issue)
+      return Response.json({
+        content: message.content,
+        stop_reason: message.stop_reason,
+      });
   } catch (error) {
-    if (error instanceof Anthropic.RateLimitError)
-      return fail("Claude is busy right now. Try again in a moment.", 503, "busy");
-    if (error instanceof Anthropic.APIConnectionError)
-      return unavailable("connection");
-    if (error instanceof Anthropic.APIError)
-      return unavailable("provider-" + (error.status ?? "error"));
-    return unavailable("response");
+    issue = problem(error);
   }
+  return fail(issue.detail, issue.status, issue.code);
 }

@@ -3,6 +3,7 @@ import { shortlist } from "./chat-context.mjs";
 import { prepare, roomScore } from "./ranking.mjs?v=5";
 import { loadMaps } from "./live-map.mjs";
 import { createTools, hints, opening, runTurn } from "./claude-agent.mjs";
+import { readReply } from "./reply-stream.mjs";
 
 export function createAgent({
   seed,
@@ -15,6 +16,12 @@ export function createAgent({
   inspect,
 }) {
   let session, running, initial, lastCatalog;
+  // Claude may check several batches before it answers. Keep the board still
+  // until then instead of swapping the results each time.
+  let held = false;
+  const show = (stop) => {
+    if (!held) paint(session, { running: !!running, stop });
+  };
   const read = () => session?.p ?? initial ?? seed();
   const rows = () => session?.results ?? source().rows;
   function context(displayed) {
@@ -114,7 +121,7 @@ export function createAgent({
       timer = null;
       if (active !== session || signal.aborted) return;
       active.results.sort(active.compare);
-      paint(active, report().text, !!running, stop);
+      show(stop);
     };
     try {
       await auditoriums.ready;
@@ -264,6 +271,7 @@ export function createAgent({
       };
       const next = {
         ...row,
+        featured: true,
         blocks: undefined,
         ...group,
         groups: [group, ...row.groups.filter((g) => g !== group)],
@@ -284,17 +292,34 @@ export function createAgent({
     listings: (draft, signal) => listings(listingQuery(draft), signal),
     examine,
   });
-  async function converse({ text, history, displayed, api, signal, onStep }) {
+  async function converse({
+    text,
+    history,
+    displayed,
+    api,
+    signal,
+    onStep,
+    onReply,
+  }) {
     const previous = structuredClone(read());
+    const before = session;
     tools.begin();
-    const turn = await runTurn({
-      request: async (body, s) => (await api("assistant", body, s)).json(),
-      opening: opening({ context: context(displayed).data, history, text }),
-      tools: tools.tools,
-      signal,
-      onStep,
-      verify: tools.verify,
-    });
+    held = true;
+    let turn;
+    try {
+      turn = await runTurn({
+        request: async (body, s, onPart) =>
+          readReply(await api("assistant", { ...body, stream: true }, s), onPart),
+        opening: opening({ context: context(displayed).data, history, text }),
+        tools: tools.tools,
+        signal,
+        onStep,
+        onReply,
+        verify: tools.verify,
+      });
+    } finally {
+      held = false;
+    }
     if (session && JSON.stringify(previous) !== JSON.stringify(session.p)) {
       initial ??= previous;
       turn.previous = previous;
@@ -316,7 +341,6 @@ export function createAgent({
     const picks = [...chosen.values()];
     if (picks.length) {
       feature(picks);
-      paint(session, report().text, false);
       turn.matches = picks.map((option) => ({
         ...session.results.find((r) => r.id === option.id),
         picked: option.group,
@@ -329,6 +353,7 @@ export function createAgent({
         return row ? [{ ...row, ...option.group, picked: option.group }] : [];
       });
     if (session) turn.report = report().text;
+    if (session && (picks.length || session !== before)) show();
     return turn;
   }
   return {
@@ -336,7 +361,7 @@ export function createAgent({
     converse,
     apply,
     progress: stats,
-    currentMovie: () => read().movie,
+    currentMovie: () => rows()[0]?.movieTitle ?? read().movie,
     top: () => rows().slice(0, 3),
     more: (signal) =>
       session ? scan(signal, false) : apply([], signal, null, false),
@@ -348,6 +373,11 @@ export function createAgent({
       inspect(r.picked ? { ...latest, ...r.picked, picked: r.picked } : latest);
       return true;
     },
+    // Stop loading maps but keep what has been found.
+    stop() {
+      running?.abort();
+      return !!running;
+    },
     clearAgent() {
       running?.abort();
       session = initial = lastCatalog = null;
@@ -355,7 +385,7 @@ export function createAgent({
       paint(null);
     },
     resume() {
-      if (session) paint(session, report().text, false);
+      if (session) show();
     },
   };
 }
