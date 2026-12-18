@@ -1,3 +1,4 @@
+import { initAppearance } from "./appearance.js";
 import { hasOpenCaptions } from "./listings.mjs";
 import { previewQuery, searchHash, sharedSearch } from "./share.mjs";
 import { initPickers, syncPickers } from "./pickers.js";
@@ -64,21 +65,7 @@ const icon = (name, size = 17) =>
   name +
   '"/></svg>';
 all("[data-i]").forEach((e) => (e.outerHTML = icon(e.dataset.i)));
-const theme = $("theme");
-theme.value = document.documentElement.dataset.theme;
-function showThemeIcon() {
-  $("themeIcon").innerHTML = icon(
-    { dark: "moon", light: "sun", system: "monitor" }[theme.value],
-  );
-}
-showThemeIcon();
-theme.onchange = () => {
-  document.documentElement.dataset.theme = theme.value;
-  try {
-    localStorage.setItem("theme", theme.value);
-  } catch {}
-  showThemeIcon();
-};
+initAppearance(icon);
 const esc = (s) =>
   String(s ?? "")
     .replaceAll("&", "&amp;")
@@ -1380,7 +1367,7 @@ function badges(r) {
         (f) =>
           '<span class="badge' +
           (picked(f) ? " picked" : "") +
-          '">' +
+          '" data-format="' + esc(f) + '">' +
           esc(f) +
           "</span>",
       )
@@ -1396,7 +1383,7 @@ function card(r) {
  <div class="head">${priorityTag(r)}<div class="line"><h3 title="${esc(r.name)}">${esc(r.name)}</h3>${button("save", "Save this screening", "bookmark", favorites.has(r.id))}</div>${film(r)}
  <div class="meta">${day(r.date)} · <b>${r.displayTime}</b><span class="distance"> · ${r.area ? esc(r.area) : r.miles + " mi"}</span></div></div>
  <button class="map" data-action="open" aria-label="View seats at ${esc(r.name)}"><canvas></canvas><span class="zoom">${icon("maximize-2", 14)}</span></button>
- <div class="tail"><div class="line"><strong>${esc(groupLabel(r))}</strong><span class="match">${Math.round(r.score)}% match</span></div>
+ <div class="tail"><div class="line"><strong>${esc(groupLabel(r))}</strong><span class="match" data-grade="${qualityBand(Math.round(r.score))?.name || ""}">${Math.round(r.score)}% match</span></div>
  ${r.split ? `<div class="placement">${placementName(r)}${r.closeness ? " · " + r.closeness + "% closeness" : ""}</div>` : ""}${badges(r)}<div class="meta">${roomScore(r).recliner ? "Recliners · " : ""}${Math.round(r.busy)}% unavailable</div>
  <div class="actions"><button class="link" data-action="open">Seat map</button>
  ${button("compare", "Compare", "columns-2", compare.has(r.id))}${button("pin", "Pin", "pin", pins.has(r.id))}${button("hide", "Hide", "eye-off")}${link(r)}</div></div></article>`;
@@ -1421,7 +1408,7 @@ function table(rows) {
     rows
       .map(
         (r) =>
-          `<tr data-id="${esc(r.id)}"><td>${priorityTag(r)}${film(r)}${esc(r.name)} · ${r.area ? esc(r.area) : r.miles + " mi"}</td><td>${day(r.date)} · ${r.displayTime}</td><td>${badges(r)}</td><td><button class="link" data-action="open">${esc(groupLabel(r))}</button>${r.split ? " · " + placementName(r) : ""}</td><td>${r.seat}</td><td>${r.room}</td><td>${Math.round(r.busy)}%</td><td>${Math.round(r.score)}%</td><td>${link(r)}</td></tr>`,
+          `<tr data-id="${esc(r.id)}"><td>${priorityTag(r)}${film(r)}${esc(r.name)} · ${r.area ? esc(r.area) : r.miles + " mi"}</td><td>${day(r.date)} · ${r.displayTime}</td><td>${badges(r)}</td><td><button class="link" data-action="open">${esc(groupLabel(r))}</button>${r.split ? " · " + placementName(r) : ""}</td><td>${r.seat}</td><td>${r.room}</td><td>${Math.round(r.busy)}%</td><td data-grade="${qualityBand(Math.round(r.score))?.name || ""}">${Math.round(r.score)}%</td><td>${link(r)}</td></tr>`,
       )
       .join("") +
     "</tbody></table>"

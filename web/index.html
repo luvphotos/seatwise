@@ -35,7 +35,7 @@
     />
     <meta name="twitter:card" content="summary_large_image" />
     <script src="theme.js"></script>
-    <link rel="stylesheet" href="style.css?v=20261218-22" />
+    <link rel="stylesheet" href="style.css?v=20261218-23" />
   </head>
   <body>
     <header>
@@ -58,15 +58,26 @@
       <button id="quick" aria-label="Quick search">
         <i data-i="sparkles"></i>Quick search
       </button>
-      <label class="theme-picker" title="Color theme">
-        <span id="themeIcon" aria-hidden="true"></span>
-        <select id="theme" aria-label="Color theme">
-          <option value="dark">Dark</option>
-          <option value="light">Light</option>
-          <option value="system">System</option>
-        </select>
-      </label>
+      <button id="themePicker" aria-label="Appearance" aria-haspopup="dialog" aria-controls="appearance">
+        <span id="themeIcon" aria-hidden="true"></span><span>Theme</span>
+      </button>
     </header>
+    <dialog id="appearance" aria-labelledby="appearanceTitle">
+      <div class="line">
+        <h2 id="appearanceTitle">Appearance</h2>
+        <button class="icon" id="closeAppearance" aria-label="Close appearance"><i data-i="x"></i></button>
+      </div>
+      <div id="themeModes" role="group" aria-label="Brightness">
+        <button data-mode="light"><i data-i="sun"></i>Light</button>
+        <button data-mode="dark"><i data-i="moon"></i>Dark</button>
+        <button data-mode="system"><i data-i="monitor"></i>System</button>
+      </div>
+      <div id="palettes" role="group" aria-label="Color palette"></div>
+      <div class="line themeActions">
+        <button id="resetAppearance" class="link">Restore default</button>
+        <button id="doneAppearance" class="primary">Done</button>
+      </div>
+    </dialog>
     <dialog id="phoneFilters" aria-label="Search filters"></dialog>
     <dialog id="displaySheet" aria-labelledby="displayHeading">
       <div class="line">
@@ -433,6 +444,6 @@
       </div>
       <div id="content"></div>
     </dialog>
-    <script type="module" src="main.js?v=20261218-30"></script>
+    <script type="module" src="main.js?v=20261218-31"></script>
   </body>
 </html>

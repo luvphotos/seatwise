@@ -1,3 +1,4 @@
+import { qualityBand } from "./maps.js?v=5";
 import { shortcut } from "./chat-context.mjs";
 import { groupLabel, placementName } from "./grouping.mjs";
 import { stepText } from "./chat-steps.mjs";
@@ -138,7 +139,8 @@ export function openChat({
     for (const r of matches) {
       const b = add(box, "button", "", "chatMatch");
       add(b, "strong", r.name);
-      add(b, "b", Math.round(r.score) + "%");
+      add(b, "b", Math.round(r.score) + "%").dataset.grade =
+        qualityBand(Math.round(r.score))?.name || "";
       if (films.size > 1) add(b, "span", r.movieTitle.replace(/ \(\d{4}\)$/, ""));
       add(
         b,
@@ -155,7 +157,11 @@ export function openChat({
       );
       add(b, "span", groupLabel(r) + (r.split ? " · " + placementName(r) : ""));
       const formats = (r.formats || [r.format]).filter(Boolean);
-      if (formats.length) add(b, "span", formats.join(" · "), "chatFormat");
+      if (formats.length) {
+        const tags = add(b, "span", "", "formatBadges");
+        for (const label of formats)
+          add(tags, "span", label, "badge").dataset.format = label;
+      }
       b.onclick = () => {
         if (!inspect(r)) {
           b.textContent = "This showing has changed. Check the latest results.";

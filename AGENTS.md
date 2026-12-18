@@ -45,6 +45,7 @@ Never print, log or commit a token or API key. The Anthropic key is the Worker s
 
 Updated 2026-12-18. Replace this section when it changes. Git keeps the history.
 
+- **Pending deployment:** The Theme button opens 12 palettes with light, dark and system modes. Format badges, scores and action colors are consistent across the site. All 114 tests pass. Desktop and mobile previews were checked locally.
 - **Live:** `c631843` from `claude/magical-fermi-v64onl`, Worker version `47ad627f-73eb-478c-8cda-9b2d609fadda`. Includes streaming Quick search, the resizable chat and personalized share cards. New links include a public preview query alongside the filter fragment. Run `npm ci` for the Inter artwork build dependencies.
 - **Verified:** All 114 tests passed. On the live site Share produced movie-specific metadata and a 1200 × 630 PNG. Quick search had one network error, then successfully returned two adjacent seats at Regal Times Square on retry. The result card opened its seat map. Messages itself was not tested.
 - **Not tested live:** asking for open captions, and a split group that has a match (the one tried, five people in IMAX, was sold out).
