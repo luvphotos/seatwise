@@ -59,6 +59,14 @@ const reply = (content, stop_reason = "end_turn", init) =>
     init,
   );
 
+test("every step opens with a note to the person", () => {
+  for (const name of ["find_showtimes", "check_seats"]) {
+    const { input_schema } = tools.find((t) => t.name === name);
+    assert.equal(Object.keys(input_schema.properties)[0], "note");
+    assert.ok(input_schema.required.includes("note"));
+  }
+});
+
 test("limits apply across visitors and reset at UTC day and month boundaries", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-01T00:00:00Z") });
   const bucket = new AiBudget();
@@ -217,6 +225,13 @@ test("streaming passes on only the reply, then the whole message", async (t) => 
   assert.deepEqual(last.content[0].input, { picks: ["s1.1"], reply: "Best bet" });
   next = () => events(start, ...call(0, "find_showtimes", '{"movie":"Dune"}'), ...end("tool_use"));
   assert.equal((await lines(await send())).length, 1);
+  // Pages from before notes existed don't ask for them.
+  next = () => events(start, ...call(0, "find_showtimes", '{"note":"Hi', '"}'), ...end("tool_use"));
+  assert.equal((await lines(await send())).length, 1);
+  const noted = await lines(
+    await assistant(post({ messages: [opening], stream: true, notes: true }), env()),
+  );
+  assert.deepEqual(noted.slice(0, 2), [{ note: '{"note":"Hi', index: 0 }, { note: '"}', index: 0 }]);
   next = () => events(start, ...end("refusal"));
   assert.deepEqual((await lines(await send())).map((l) => l.code), ["refusal"]);
   next = () => Response.json({ type: "error", error: { type: "invalid_request_error", message: "bad" } }, { status: 400 });

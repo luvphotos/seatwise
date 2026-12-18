@@ -3119,28 +3119,45 @@ button:disabled > .groupCheck {
 .finished .spark {
   color: inherit;
 }
-.workBody {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 0.28s ease, opacity 0.2s;
-}
-.workHead[aria-expanded="false"] + .workBody {
-  grid-template-rows: 0fr;
-  opacity: 0;
-  visibility: hidden;
-}
 .workBody ul {
-  min-height: 0;
-  overflow: hidden;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 .workBody li {
+  display: grid;
+  grid-template-rows: 1fr;
+  line-height: 1.4;
+  transition: grid-template-rows 0.28s ease, opacity 0.2s, visibility 0.28s;
+}
+.workBody li > div {
   display: flex;
   gap: 8px;
+  min-height: 0;
+  overflow: hidden;
   padding: 5px 0 0 1px;
-  line-height: 1.4;
+}
+.workHead[aria-expanded="false"] + .workBody li:not(.note) {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+}
+.workHead[aria-expanded="false"] + .workBody li:not(.note) > div {
+  padding-top: 0;
+}
+/* Claude's running commentary. */
+.workBody .note {
+  color: var(--ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.workBody .note > div {
+  display: block;
+  padding: 7px 0 2px 12px;
+  border-left: 2px solid color-mix(in srgb, var(--ai) 45%, var(--surface));
+}
+.finished .note {
+  color: var(--muted);
 }
 .stepIcon {
   flex: none;
@@ -3152,17 +3169,17 @@ button:disabled > .groupCheck {
 .stepIcon svg {
   display: none;
 }
-.done > .stepIcon svg {
+.done .stepIcon svg {
   display: block;
 }
-.failed > .stepIcon::before {
+.failed .stepIcon::before {
   content: "–";
   display: block;
   color: var(--muted);
   line-height: 1;
   text-align: center;
 }
-.workBody li:not(.done, .failed) > .stepIcon {
+.workBody li:not(.done, .failed) .stepIcon {
   border: 2px solid var(--outline);
   border-top-color: var(--blue);
   border-radius: 50%;
@@ -3182,7 +3199,7 @@ button:disabled > .groupCheck {
   .words {
     animation: appear 0.35s ease-out backwards;
   }
-  .workBody li:not(.done, .failed) > .stepIcon {
+  .workBody li:not(.done, .failed) .stepIcon {
     animation: spin 0.8s linear infinite;
   }
   .work:not(.finished) .spark {

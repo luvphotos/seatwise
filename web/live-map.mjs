@@ -44,7 +44,11 @@ export function normalizeMap(id, data, checked) {
     ),
   };
   if (backgroundSvg) layout.backgroundSvg = backgroundSvg;
-  const links = seats.some((s) => s.leftNeighbor || s.rightNeighbor);
+  // Some rooms only link their wheelchair and companion seats. Those links say
+  // nothing about the rest, so trust them only when most seats have one.
+  const links =
+    seats.filter((s) => s.leftNeighbor || s.rightNeighbor).length * 2 >
+    seats.length;
   const touches = (a, b) =>
     b.column === a.column + 1 &&
     (links
@@ -67,7 +71,45 @@ export function normalizeMap(id, data, checked) {
       runs.at(-1).push(s.id);
     });
   }
-  return { id, layout, runs, checked, room: data.auditoriumId ?? null };
+  const pairs = links && pairedRuns(seats, touches);
+  return {
+    id,
+    layout,
+    runs,
+    ...(pairs ? { pairs } : {}),
+    checked,
+    room: data.auditoriumId ?? null,
+  };
+}
+// Many recliners come in twos with a narrow gap before the next two. A bigger
+// group still sits side by side there, so join pairs up to a real aisle.
+function pairedRuns(seats, touches) {
+  const rows = new Map();
+  for (const s of seats) {
+    if (!rows.has(s.row)) rows.set(s.row, []);
+    rows.get(s.row).push(s);
+  }
+  const runs = [];
+  let paired = 0;
+  for (const row of rows.values()) {
+    row.sort((a, b) => a.x - b.x);
+    const linked = row.map((s, i) => {
+      const prev = row[i - 1];
+      return !!prev && (touches(prev, s) || touches(s, prev));
+    });
+    let last;
+    row.forEach((s, i) => {
+      if (linked[i] && !linked[i - 1] && !linked[i + 1]) paired += 2;
+      if (s.status !== "A") return (last = null);
+      const near =
+        last &&
+        (linked[i] || s.x - last.x <= 1.9 * Math.max(s.width, last.width));
+      if (!near) runs.push([]);
+      runs.at(-1).push(s.id);
+      last = s;
+    });
+  }
+  return paired > seats.length * 0.6 ? runs : null;
 }
 export async function loadMaps(ids, refresh, signal, receive) {
   const queue = ids.values();

@@ -2,7 +2,7 @@ import { investigator, plan } from "./seat-agent.mjs";
 import { shortlist } from "./chat-context.mjs";
 import { prepare, roomScore } from "./ranking.mjs?v=5";
 import { loadMaps } from "./live-map.mjs";
-import { createTools, hints, opening, runTurn } from "./claude-agent.mjs";
+import { createTools, hints, lineup, opening, runTurn } from "./claude-agent.mjs";
 import { readReply } from "./reply-stream.mjs";
 import { changedFields, factNames, facts, same, spread } from "./ai-filters.mjs";
 import { attributes } from "./experience.mjs";
@@ -43,9 +43,8 @@ export function createAgent({
         filters: hints(seed()),
         ...(tools.brief() ? { currentFilters: facts(tools.brief()) } : {}),
         ...(kept().length ? { changedByPerson: kept() } : {}),
-        titles: [...new Set(shows.map((s) => s.movieTitle))]
-          .slice(0, 20)
-          .map((n) => n.slice(0, 70)),
+        // Showtimes and formats per movie, so a format can point to its movie.
+        nowPlaying: lineup(shows),
         search: session
           ? {
               ...stats(),
@@ -361,6 +360,7 @@ export function createAgent({
     signal,
     onStep,
     onReply,
+    onNote,
     onBrief,
   }) {
     const previous = structuredClone(read());
@@ -371,13 +371,17 @@ export function createAgent({
     let turn;
     try {
       turn = await runTurn({
-        request: async (body, s, onPart) =>
-          readReply(await api("assistant", { ...body, stream: true }, s), onPart),
+        request: async (body, s, ...parts) =>
+          readReply(
+            await api("assistant", { ...body, stream: true, notes: true }, s),
+            ...parts,
+          ),
         opening: opening({ context: context(displayed).data, history, text }),
         tools: tools.tools,
         signal,
         onStep,
         onReply,
+        onNote,
         verify: tools.verify,
       });
     } finally {

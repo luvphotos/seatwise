@@ -33,6 +33,7 @@ import {
   placementName,
   flexible,
   flexibility,
+  runsFor,
 } from "./grouping.mjs";
 import { draw, seatColors, bands, qualityBand } from "./maps.js?v=5";
 import { drawKey, takenSymbol } from "./seat-icons.mjs";
@@ -1382,7 +1383,7 @@ function card(r) {
  <div class="meta">${day(r.date)} · <b>${r.displayTime}</b><span class="distance"> · ${r.area ? esc(r.area) : r.miles + " mi"}</span></div></div>
  <button class="map" data-action="open" aria-label="View seats at ${esc(r.name)}"><canvas></canvas><span class="zoom">${icon("maximize-2", 14)}</span></button>
  <div class="tail"><div class="line"><strong>${esc(groupLabel(r))}</strong><span class="match" data-grade="${qualityBand(Math.round(r.score))?.name || ""}">${Math.round(r.score)}% match</span></div>
- ${r.split ? `<div class="placement">${placementName(r)}${r.closeness ? " · " + r.closeness + "% closeness" : ""}</div>` : ""}${badges(r)}<div class="meta">${roomScore(r).recliner ? "Recliners · " : ""}${Math.round(r.busy)}% unavailable</div>
+ ${r.split || r.pairs ? `<div class="placement">${placementName(r)}${r.split && r.closeness ? " · " + r.closeness + "% closeness" : ""}</div>` : ""}${badges(r)}<div class="meta">${roomScore(r).recliner ? "Recliners · " : ""}${Math.round(r.busy)}% unavailable</div>
  <div class="actions"><button class="link" data-action="open">Seat map</button>
  ${button("compare", "Compare", "columns-2", compare.has(r.id))}${button("pin", "Pin", "pin", pins.has(r.id))}${button("hide", "Hide", "eye-off")}${link(r)}</div></div></article>`;
 }
@@ -1439,7 +1440,8 @@ function emptySearchMessage() {
   if (!checked.length)
     return "No seat maps could be checked for " + label + ". Try refreshing.";
   const largest = checked.reduce(
-    (best, m) => m.runs.reduce((n, run) => Math.max(n, run.length), best),
+    (best, m) =>
+      runsFor(m, prefs.party).reduce((n, run) => Math.max(n, run.length), best),
     0,
   );
   const reason =

@@ -1,7 +1,7 @@
-// The Worker sends one JSON object per line: parts of Claude's reply while it
-// is being written, then the finished message or a problem.
+// The Worker sends one JSON object per line: parts of Claude's reply or of its
+// notes while they are being written, then the finished message or a problem.
 const dropped = "The connection dropped. Try again.";
-export async function readReply(res, onPart) {
+export async function readReply(res, onPart, onNote) {
   if (!res.headers.get("content-type")?.includes("ndjson")) return res.json();
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
@@ -17,6 +17,7 @@ export async function readReply(res, onPart) {
     for (const line of lines) {
       const item = JSON.parse(line);
       if (typeof item.part === "string") onPart?.(item.part);
+      else if (typeof item.note === "string") onNote?.(item.note, item.index);
       else if (item.detail) throw Error(item.detail);
       else return item;
     }
@@ -37,11 +38,21 @@ export function draftReply(json) {
     return;
   }
   if (!Array.isArray(picks)) return;
-  const rest = json.slice(start.index + start[0].length);
+  const reply = draftText(json.slice(start.index + start[0].length));
+  return reply === undefined ? undefined : { picks, reply };
+}
+
+// The note so far from unfinished tool input. It always comes first.
+export function draftNote(json) {
+  const start = /^\s*\{\s*"note"\s*:\s*"/.exec(json);
+  return start ? draftText(json.slice(start[0].length)) : undefined;
+}
+
+function draftText(rest) {
   // Stop before the closing quote or an escape that hasn't fully arrived.
   const [text] = /^(?:[^"\\]|\\u[\da-fA-F]{4}|\\[^u])*/.exec(rest);
   try {
-    return { picks, reply: JSON.parse('"' + text + '"').trimStart() };
+    return JSON.parse('"' + text + '"').trimStart();
   } catch {
     return;
   }

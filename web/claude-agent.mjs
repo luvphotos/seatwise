@@ -1,14 +1,13 @@
 // Claude works through one chat message as a short tool loop. The Worker keeps
 // the key, instructions and tool list; the browser runs each tool against the
 // listings and seat maps it already loads, then sends the results back.
-import { draftReply } from "./reply-stream.mjs";
-import { combine } from "./ai-filters.mjs";
+import { draftNote, draftReply } from "./reply-stream.mjs";
+import { combine, spread } from "./ai-filters.mjs";
 import { plan, investigator } from "./seat-agent.mjs";
-import { validateListing } from "./quick-search.mjs";
 import { attributes } from "./experience.mjs";
 import { hasOpenCaptions } from "./listings.mjs";
 import { roomScore } from "./ranking.mjs?v=5";
-import { groupLabel, placementName } from "./grouping.mjs";
+import { groupLabel, placementName, runsFor } from "./grouping.mjs";
 
 export const maxSteps = 8;
 const pageSize = 120;
@@ -35,23 +34,36 @@ export async function runTurn({
   signal,
   onStep,
   onReply,
+  onNote,
   verify,
   steps = maxSteps,
 }) {
   const messages = [{ role: "user", content: opening }];
   const made = new Set();
   let searched = false;
+  const told = new Set();
   for (let step = 0; step < steps; step++) {
     // Show the reply as Claude writes it, once its picks have been confirmed.
     let json = "",
       confirmed;
-    const { content = [] } = await request({ messages }, signal, (part) => {
-      json += part;
-      const draft = onReply && confirmed !== false && draftReply(json);
-      if (!draft) return;
-      confirmed ??= passes(verify, draft.picks);
-      if (confirmed && draft.reply) onReply(draft.reply);
-    });
+    const drafts = new Map();
+    const { content = [] } = await request(
+      { messages },
+      signal,
+      (part) => {
+        json += part;
+        const draft = onReply && confirmed !== false && draftReply(json);
+        if (!draft) return;
+        confirmed ??= passes(verify, draft.picks);
+        if (confirmed && draft.reply) onReply(draft.reply);
+      },
+      // Notes to the person open each step. Show them as they are written.
+      (part, index) => {
+        drafts.set(index, (drafts.get(index) ?? "") + part);
+        const text = draftNote(drafts.get(index));
+        if (text) onNote?.(step + "." + index, text);
+      },
+    );
     signal?.throwIfAborted();
     const said = content
       .filter((b) => b.type === "text")
@@ -97,6 +109,16 @@ export async function runTurn({
     }
     if (!uses.length) return { reply: said, picks: [], searched };
     messages.push({ role: "assistant", content });
+    const notes = content.flatMap((b, i) =>
+      b.type === "tool_use" && typeof b.input?.note === "string" && b.input.note.trim()
+        ? [[step + "." + i, b.input.note.trim()]]
+        : [],
+    );
+    if (!notes.length && said) notes.push([step + ".text", said]);
+    for (const [key, text] of notes) {
+      onNote?.(key, told.has(text) ? "" : text);
+      told.add(text);
+    }
     const last = step >= steps - 2;
     const results = [];
     for (const use of uses) {
@@ -105,7 +127,8 @@ export async function runTurn({
         failed = false;
       try {
         if (!Object.hasOwn(tools, use.name)) throw Error("Unknown tool.");
-        const call = use.name + JSON.stringify(use.input ?? {});
+        const call =
+          use.name + JSON.stringify({ ...use.input, note: undefined });
         if (made.has(call))
           throw Error(
             "You already made this exact call. Read its result above, or change the values.",
@@ -187,6 +210,39 @@ function position(seats) {
   ].join(" ");
 }
 
+// A movie is often listed more than once, such as a fan event or a 3D version.
+// Search every version rather than asking which one.
+export function titlesLike(text, shows) {
+  const plain = (s) => normalize(s.replace(/\(\d{4}\)\s*$/, ""));
+  const query = plain(text);
+  if (!query) return [];
+  const names = [...new Set(shows.map((s) => s.movieTitle))];
+  const exact = names.filter((n) => plain(n) === query);
+  if (exact.length && query.length < 5) return exact;
+  const like = names.filter((n) => (" " + plain(n)).includes(" " + query));
+  return like.length > 6 && exact.length ? exact : like.slice(0, 6);
+}
+
+// Every movie in some listings with what it is shown in, most showings first.
+// Claude needs this to notice that a format belongs to a different movie.
+export function lineup(shows, limit = 25) {
+  const films = new Map();
+  for (const s of shows) {
+    const film = films.get(s.movieTitle) ?? { count: 0, kinds: new Set() };
+    film.count++;
+    for (const k of [...(s.formats ?? [s.format]), ...attributes(s)])
+      if (k && k !== "2D" && k !== "Standard") film.kinds.add(k);
+    films.set(s.movieTitle, film);
+  }
+  return [...films]
+    .sort((a, b) => b[1].count - a[1].count)
+    .slice(0, limit)
+    .map(
+      ([title, { count, kinds }]) =>
+        title.slice(0, 70) + " (" + count + ": " + ([...kinds].join(", ") || "Standard") + ")",
+    );
+}
+
 export function describeOption(map, group) {
   const seats = group.blocks ? group.blocks.flat() : group.group;
   const rows = [
@@ -216,7 +272,7 @@ export function rowMap(map) {
   const rows = [];
   for (const s of map.layout.seats) (rows[s.index] ??= []).push(s);
   const run = new Map();
-  map.runs.forEach((ids, i) => ids.forEach((id) => run.set(id, i)));
+  (map.pairs ?? map.runs).forEach((ids, i) => ids.forEach((id) => run.set(id, i)));
   return rows
     .map((row, i) => {
       if (!row) return "";
@@ -280,7 +336,7 @@ export function chosenSeats(map, show, text, { party, accessible = false }) {
         return seat;
       });
     if (!seats.length) throw Error("List the seats in each block.");
-    const run = map.runs.find((ids) => ids.includes(seats[0].id)) ?? [];
+    const run = runsFor(map, seats.length).find((ids) => ids.includes(seats[0].id)) ?? [];
     const order = seats.map((s) => run.indexOf(s.id)).sort((a, b) => a - b);
     if (order[0] < 0 || order.some((n, i) => i && n !== order[i - 1] + 1))
       throw Error(
@@ -303,7 +359,12 @@ export function chosenSeats(map, show, text, { party, accessible = false }) {
     group,
     ...(blocks.length > 1
       ? { blocks, kind: "blocks", split: blocks[0].length }
-      : { kind: "together", split: 0, closeness: 100 }),
+      : {
+          kind: "together",
+          split: 0,
+          closeness: 100,
+          ...(party > 2 && map.pairs ? { pairs: true } : {}),
+        }),
     seat,
     score: seat * 0.75 + roomScore(show).value * 0.15 + (100 - map.busy) * 0.1,
   };
@@ -484,22 +545,14 @@ export function createTools({
     base = draft;
     if (!catalog.length)
       return "No reserved-seat listings in " + where + " for " + dates + ".";
-    let movie = "";
-    if (text("movie")) {
-      try {
-        ({ movie } = validateListing(
-          { ...draft, movie: text("movie"), brands: [], theaters: [], picks: [] },
-          catalog,
-          brand,
-        ));
-      } catch (e) {
-        const names = [...new Set(catalog.map((s) => s.movieTitle))];
-        throw Error(
-          e.message + " Playing in " + where + ", " + dates + ": " + names.slice(0, 60).join("; "),
-        );
-      }
-      base = { ...draft, movie };
-    }
+    const movies = text("movie") ? titlesLike(text("movie"), catalog) : [];
+    if (text("movie") && !movies.length)
+      throw Error(
+        "“" + text("movie") + "” isn’t listed. Playing in " + where + ", " + dates + ": " +
+          lineup(catalog, 60).join("; "),
+      );
+    const movie = movies.join(" + ");
+    if (movie) base = { ...draft, movie: movies[0] };
     const captions =
       input.open_captions === "include" || input.open_captions === "only"
         ? input.open_captions
@@ -509,7 +562,7 @@ export function createTools({
     base.hideOpenCaptions = captions === "hide";
     const formats = list("formats");
     const want = {
-      movies: movie ? [movie] : [],
+      movies,
       start: draft.start,
       end: draft.end,
       zip: draft.zip,
@@ -522,22 +575,30 @@ export function createTools({
       captions,
     };
     const tests = testsFor(want);
-    const listed = catalog.filter((s) => !movie || s.movieTitle === movie);
+    const listed = catalog.filter((s) => !movie || movies.includes(s.movieTitle));
     const passes = (s, skip) =>
       Object.entries(tests).every(([name, test]) => name === skip || test(s));
-    const found = listed
-      .filter((s) => passes(s))
-      .sort(
-        (a, b) =>
-          (a.date + a.time).localeCompare(b.date + b.time) ||
-          a.name.localeCompare(b.name) ||
-          a.movieTitle.localeCompare(b.movieTitle),
-      );
+    const inOrder = (a, b) =>
+      (a.date + a.time).localeCompare(b.date + b.time) ||
+      a.name.localeCompare(b.name) ||
+      a.movieTitle.localeCompare(b.movieTitle);
+    const found = listed.filter((s) => passes(s)).sort(inOrder);
     const scope = (movie || "All movies") + " · " + where + " · " + dates;
     const hidden =
       captions === "hide"
         ? listed.filter((s) => passes(s, "captions")).length - found.length
         : 0;
+    // What else could meet the request if this movie can't.
+    const others = movie
+      ? lineup(
+          catalog.filter((s) => !movies.includes(s.movieTitle) && passes(s)),
+          10,
+        )
+      : [];
+    const instead = others.length && !(input.offset > 0)
+      ? (formats.length ? "Other movies that do fit" : "Other movies at these places and times") +
+        " (showtimes: formats): " + others.join("; ") + "."
+      : "";
     const note = hidden
       ? hidden +
         " open-caption showings left out, because the person hides them."
@@ -553,6 +614,7 @@ export function createTools({
         "None of the " + listed.length + " showtimes fit every requirement.",
         why.length ? "Would fit: " + why.join(", ") + "." : "",
         formats.length ? "Formats listed here: " + seen.join(", ") + "." : "",
+        instead,
         note,
       ]
         .filter(Boolean)
@@ -583,7 +645,12 @@ export function createTools({
     const offset = Number.isInteger(input.offset)
       ? Math.max(0, Math.min(input.offset, found.length - 1))
       : 0;
-    const page = found.slice(offset, offset + pageSize);
+    // A long list starts with showings from every day and theater. In date
+    // order the first page would only cover the busy opening days.
+    const long = found.length > pageSize;
+    const page = (long ? spread(found) : found)
+      .slice(offset, offset + pageSize)
+      .sort(inOrder);
     const code = (prefix, values) =>
       new Map([...new Set(values)].map((v, i) => [v, prefix + (i + 1)]));
     const venue = code("T", page.map((s) => s.name));
@@ -603,7 +670,7 @@ export function createTools({
       [
         key(s),
         venue.get(s.name),
-        movie ? "" : film.get(s.movieTitle),
+        film.size === 1 && movie ? "" : film.get(s.movieTitle),
         when(s),
         features(s),
         captions !== "hide" && hasOpenCaptions(s) ? "Open captions" : "",
@@ -614,13 +681,15 @@ export function createTools({
     const next = offset + page.length;
     return [
       scope,
-      "Showtimes " + (offset + 1) + "–" + next + " of " + found.length + ".",
-      ...(movie ? [] : ["Movies:", ...[...film].map(([t, k]) => k + " · " + t)]),
+      "Showtimes " + (offset + 1) + "–" + next + " of " + found.length + "." +
+        (long ? " Each page is spread across the dates and theaters." : ""),
+      ...(film.size === 1 && movie ? [] : ["Movies:", ...[...film].map(([t, k]) => k + " · " + t)]),
       "Theaters:",
       ...theaters,
       "Showtimes:",
       ...lines,
       next < found.length ? "More: offset " + next : "",
+      instead,
       note,
     ]
       .filter(Boolean)
@@ -732,12 +801,15 @@ export function createTools({
           lines.push("  " + register(show, g) + ": " + describeOption(map, g));
         if (input.show_map !== false && i < maxMaps)
           lines.push(
+            map.pairs
+              ? "  Recliners come in pairs (oo oo) with a small gap between pairs, not an aisle. Keep two people in one pair. Three or more can sit across pairs."
+              : "",
             "  Rows, screen first, left to right facing the screen (o open, x taken, w accessible, space = aisle):",
             ...rowMap(map)
               .split("\n")
               .map((l) => "    " + l),
           );
-        return lines.join("\n");
+        return lines.filter(Boolean).join("\n");
       })
       .join("\n");
   }

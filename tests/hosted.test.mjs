@@ -83,7 +83,11 @@ test("live maps preserve aisle gaps, occupancy and drawing coordinates", () => {
     x: i * 5,
     y: 3,
   }));
+  // Most seats are linked, and nothing links A1 to A2.
   seats[0].rightNeighbor = "A1";
+  seats[1].leftNeighbor = "A0";
+  seats[3].rightNeighbor = "A4";
+  seats[4].leftNeighbor = "A3";
   const m = normalizeMap(
     "one",
     {

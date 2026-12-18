@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   chosenSeats,
   createTools,
+  lineup,
+  titlesLike,
   describeOption,
   hints,
   opening,
@@ -120,7 +122,8 @@ test("find_showtimes covers every movie at once, then one movie's showtimes", as
   assert.match(list, /^Example Movie · Manhattan/);
   assert.match(list, /T1 · AMC Empire 25 · Manhattan · 40\.750,-73\.990/);
   assert.match(list, /s1 · T1 · .* · IMAX · Recliners/);
-  assert.doesNotMatch(list, /Other/);
+  // Other movies only get a mention at the end, never showtimes.
+  assert.doesNotMatch(list.split("\nOther movies at")[0], /Other/);
   const one = await tools.tools.find_showtimes({ movie: "example", theater: "union" });
   assert.match(one, /Regal Union Square/);
   assert.doesNotMatch(one, /AMC Empire/);
@@ -353,7 +356,7 @@ test("an empty search says which requirement ruled showtimes out", async () => {
   assert.match(out, /Formats listed here: .*IMAX/);
   await assert.rejects(
     tools.tools.find_showtimes({ movie: "missing film" }),
-    /Playing in Manhattan, .*: Example Movie; Other/,
+    /Playing in Manhattan, .*: Example Movie \(2: IMAX.*; Other \(1/,
   );
 });
 
@@ -496,4 +499,86 @@ test("sides come from the room, even when seat numbers run right to left", () =>
   }));
   const line = rowMap(prepare(normalizeMap("map", { seats }, 1)));
   assert.match(line, /open F10–F9 left, F1 right/);
+});
+
+test("a movie that lacks the format points to the ones that have it", async () => {
+  const iv = { format: "Infinity Vision", formats: ["Infinity Vision"] };
+  const catalog = [show(1), show(2), show(3, { movieTitle: "Doomsday", ...iv }), show(4, { movieTitle: "Plain" })];
+  assert.deepEqual(lineup(catalog).find((l) => l.startsWith("Doomsday")).match(/Infinity Vision/)?.[0], "Infinity Vision");
+  const { tools } = setup(catalog);
+  const none = await tools.tools.find_showtimes({ movie: "example", formats: ["Infinity Vision"] });
+  assert.match(none, /Other movies that do fit .*: Doomsday \(1: Infinity Vision/);
+  assert.doesNotMatch(none, /do fit.*Plain/);
+  // Even a search that works mentions what else is on.
+  const some = await tools.tools.find_showtimes({ movie: "example", formats: [] });
+  assert.match(some, /Other movies at these places and times .*Doomsday \(1: Infinity Vision/);
+});
+
+test("notes appear as they are written, once each", async () => {
+  const told = new Map();
+  const note = "Dune isn’t in Infinity Vision, so I’m trying Doomsday.";
+  const uses = [
+    { type: "tool_use", id: "a", name: "find_showtimes", input: { note, movie: "Doomsday" } },
+    { type: "tool_use", id: "b", name: "find_showtimes", input: { note, movie: "Other" } },
+  ];
+  const replies = [
+    uses,
+    // The same lookup again, with different words, is still a repeat.
+    [{ ...uses[0], id: "c", input: { note: "Once more.", movie: "Doomsday" } }],
+    [{ type: "text", text: "Checking one more place." }, { ...uses[0], id: "d", input: { movie: "X" } }],
+    [{ type: "text", text: "Done." }],
+  ];
+  const partial = [];
+  let calls = 0;
+  const turn = await runTurn({
+    opening: "go",
+    tools: { find_showtimes: async () => "found " + ++calls },
+    onNote(key, text) {
+      partial.push(text);
+      told.set(key, text);
+    },
+    async request(body, signal, onPart, onNote) {
+      const content = replies.shift();
+      content.forEach((b, i) => {
+        if (b.type === "tool_use")
+          for (const part of JSON.stringify(b.input).match(/.{1,9}/gs)) onNote(part, i);
+      });
+      return { content };
+    },
+  });
+  assert.equal(turn.reply, "Done.");
+  assert.equal(calls, 3);
+  assert.ok(partial[0].length < note.length && note.startsWith(partial[0]));
+  assert.deepEqual([...told], [
+    ["0.0", note], ["0.1", ""], ["1.0", "Once more."], ["2.text", "Checking one more place."],
+  ]);
+});
+
+test("versions of one movie are searched together", async () => {
+  const names = ["Avengers: Doomsday (2026)", "Avengers: Doomsday RealD 3D Fan Event (2026)", "It (2017)", "It's A Wonderful Life"];
+  const catalog = names.map((movieTitle, i) => show(i + 1, { movieTitle }));
+  assert.deepEqual(titlesLike("Avengers: Doomsday", catalog), names.slice(0, 2));
+  assert.deepEqual(titlesLike("avengers", catalog), names.slice(0, 2));
+  assert.deepEqual(titlesLike("It", catalog), ["It (2017)"]);
+  assert.deepEqual(titlesLike("Dune", catalog), []);
+  const { tools } = setup(catalog);
+  const out = await tools.tools.find_showtimes({ movie: "Avengers: Doomsday" });
+  assert.match(out, /Showtimes 1–2 of 2/);
+  assert.match(out, /M2 · Avengers: Doomsday RealD 3D Fan Event/);
+});
+
+test("the first page of a long list covers every day", async () => {
+  const catalog = Array.from({ length: 300 }, (_, i) =>
+    show(i, { date: "2026-12-" + (18 + Math.floor(i / 100)) }),
+  );
+  const { tools } = setup(catalog);
+  const input = { movie: "example", start: "2026-12-18", end: "2026-12-20" };
+  const ids = new Set();
+  for (const offset of [0, 120, 240]) {
+    const out = await tools.tools.find_showtimes({ ...input, offset });
+    if (!offset)
+      for (const day of ["Dec 18", "Dec 19", "Dec 20"]) assert.ok(out.includes(day), day);
+    for (const [id] of out.matchAll(/^s\d+(?= · T)/gm)) ids.add(id);
+  }
+  assert.equal(ids.size, 300);
 });

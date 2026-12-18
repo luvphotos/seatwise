@@ -121,7 +121,7 @@ export function openChat({
   // What Claude is doing now, with each finished step listed underneath.
   function activity(text) {
     const box = add(section, "div", "", "work");
-    box.innerHTML = `<button type="button" class="workHead" aria-expanded="true"><span class="spark">${icon("sparkles", 15)}</span><span class="workText" aria-live="off"></span><span class="workMore">${icon("chevron-down", 14)}</span></button><div class="workBody"><ul></ul></div>`;
+    box.innerHTML = `<button type="button" class="workHead" aria-expanded="true"><span class="spark">${icon("sparkles", 15)}</span><span class="workText" aria-live="off"></span><span class="workMore">${icon("chevron-down", 14)}</span></button><div class="workBody" aria-live="off"><ul></ul></div>`;
     const head = box.querySelector("button"),
       label = box.querySelector(".workText"),
       list = box.querySelector("ul");
@@ -135,12 +135,29 @@ export function openChat({
         label.animate([{ opacity: 0.2 }, { opacity: 1 }], 260);
     }
     say(text, false);
+    const notes = new Map();
+    const endNotes = () => notes.forEach(({ reveal }) => reveal.end());
     return {
       say,
+      // Claude's own words about what it is doing. These stay in the chat when
+      // the steps under them fold away.
+      note(key, text) {
+        let item = notes.get(key);
+        if (!text) {
+          item?.node.remove();
+          return;
+        }
+        if (!item) {
+          const node = add(list, "li", "", "note");
+          item = { node, reveal: createReveal(add(node, "div", "")) };
+          notes.set(key, item);
+        }
+        item.reveal.set(text);
+      },
       step(text) {
         const item = add(list, "li", "");
-        item.innerHTML = `<span class="stepIcon">${icon("check", 13)}</span><span></span>`;
-        const words = item.lastElementChild;
+        item.innerHTML = `<div><span class="stepIcon">${icon("check", 13)}</span><span></span></div>`;
+        const words = item.querySelector(".stepIcon + span");
         words.textContent = text;
         return (text, failed) => {
           words.textContent = text;
@@ -148,6 +165,7 @@ export function openChat({
         };
       },
       finish() {
+        endNotes();
         if (!list.childElementCount) return box.remove();
         const seconds = Math.max(
           1,
@@ -157,7 +175,10 @@ export function openChat({
         say("Worked for " + seconds + (seconds === 1 ? " second" : " seconds"));
         open(false);
       },
-      remove: () => box.remove(),
+      remove() {
+        endNotes();
+        box.remove();
+      },
     };
   }
   function results(search, matches) {
@@ -390,6 +411,7 @@ export function openChat({
             };
           },
           onReply: say,
+          onNote: (key, text) => work.note(key, text),
           onBrief: (want) => tray.show(want),
         });
         if (signal.aborted) return;

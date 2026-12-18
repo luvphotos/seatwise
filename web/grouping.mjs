@@ -38,7 +38,12 @@ export function flexible(f, party) {
 }
 export function placementName(g) {
   if (g.blocks) return g.blocks.map((b) => b.length).join(" + ") + " seating";
-  if (!g.split) return g.group.length === 1 ? "Single seat" : "Side by side";
+  if (!g.split)
+    return g.group.length === 1
+      ? "Single seat"
+      : g.pairs
+        ? "Side by side in pairs"
+        : "Side by side";
   if (g.kind === "gap")
     return g.distance + " seat" + (g.distance === 1 ? "" : "s") + " between";
   return (
@@ -127,13 +132,18 @@ function acrossRows(a, b, distance, f) {
     return { kind: "diagonal", distance, closeness: 88 - 6 * (distance - 1) };
 }
 
+// Two people share one pair of recliners. A bigger group can span several.
+export const runsFor = (map, size) =>
+  (size > 2 && map.pairs) || map.runs;
+
 // Build windows strictly inside provider-confirmed connected runs. Index by
 // length and row so a split only checks nearby complementary windows.
 export function* arrangementsFor(map, party, settings) {
   const f = flexibility(settings);
   const split = !f.separate && flexible(f, party);
   const windows = new Map();
-  for (const ids of map.runs) {
+  const pairs = party > 2 && !!map.pairs;
+  for (const ids of runsFor(map, party)) {
     const seats = ids.map((id) => map.byId.get(id));
     for (let i = 0; i <= seats.length - party; i++)
       yield {
@@ -141,6 +151,7 @@ export function* arrangementsFor(map, party, settings) {
         closeness: 100,
         split: 0,
         kind: "together",
+        ...(pairs ? { pairs } : {}),
       };
     if (!split) continue;
     if (seats.length > 1 && seats[0].x > seats.at(-1).x) seats.reverse();

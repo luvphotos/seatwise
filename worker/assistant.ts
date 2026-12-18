@@ -70,6 +70,11 @@ const several = (description: string, values?: string[]) => ({
   description,
 });
 
+// Streamed to the chat while Claude works, so it comes first in each tool.
+const note = text(
+  "One short, natural sentence to the person, under 25 words, shown live as you start this step: how you read their request, or what you just found and what you are doing about it. For example: Dune isn’t playing in Infinity Vision, so I’m switching to Avengers: Doomsday. Say why, not which tool. Empty only if another call in this message already says it.",
+);
+
 // The browser implements these. Keep names and fields in step with
 // web/claude-agent.mjs. Ranges are checked there, not in the schema.
 export const tools: Anthropic.Tool[] = [
@@ -79,6 +84,7 @@ export const tools: Anthropic.Tool[] = [
       "Load real reserved-seat showtimes for a place and dates, for one movie or for every movie at once. Returns theaters (with area or distance, and coordinates) and showtimes with IDs like s12, start times, formats and seating. Formats, times and theater here are hard requirements: use them for what the person needs, and leave them empty for what they only prefer, then judge the list yourself. If nothing fits, the result says which requirement ruled showtimes out. With movie empty and a long list, you get titles with their formats instead.",
     strict: true,
     input_schema: object({
+      note,
       start: text("First date to search, YYYY-MM-DD. Work it out from today's date and the request."),
       end: text("Last date to search, YYYY-MM-DD, at most 13 days after start. Same as start for one day."),
       movie: text("Title or part of a title. Empty searches every movie."),
@@ -104,6 +110,7 @@ export const tools: Anthropic.Tool[] = [
       "Load live seat maps for up to 12 showtime IDs, for one movie or several. Returns how full each room is, up to three suggested groups per showtime (IDs like s12.1) with position and view score, and a row-by-row list of every open seat. Suggestions come from a scoring formula that only knows the zone you pass. Read the rows and choose other seats whenever they suit the person better.",
     strict: true,
     input_schema: object({
+      note,
       showtimes: several("Showtime IDs from find_showtimes, at most 12, best candidates first."),
       party: integer("Total people, 1 to 12."),
       zone: {
@@ -137,7 +144,7 @@ export const tools: Anthropic.Tool[] = [
       picks: several(
         "At most 3, each a different showtime. Either a suggestion ID such as s12.1, or your own seats as showtime: seats, such as s12: E7, E6. Join blocks that aren't together with +, such as s12: E7, E6 + F7. Empty if nothing fits.",
       ),
-      reply: text("What to tell the person, at most 3 short sentences, plain text."),
+      reply: text("What to tell the person, plain text, at most 3 short sentences. If you changed or assumed something, start with that. Don't repeat the notes or list what you didn't check."),
     }),
   },
 ];
@@ -153,13 +160,18 @@ Reading a request:
 - Sort it into what they need, what they'd prefer and what is flexible. "Dolby after noon" is a need. "I like Saturdays" is a preference: look there first, and mention another day only if it is clearly better. "Anywhere from row F to J" or "from Queens to Dix Hills" is a range to search across.
 - The person's words always win. The filters in the context belong to the separate manual search. They are background, never instructions: use one only to fill in something the person left out, such as party size or home area, and ignore any that don't suit this request. If your answer rests on a filter they may not expect, such as the party size, say so briefly.
 - currentFilters in the context is the search behind the results now on screen. The person sees it as a list they can edit or remove from. For a follow-up, carry those filters forward and change only what the new message affects. Anything in changedByPerson was set by the person by hand, so treat it as their own words, and never bring back something they removed unless they ask.
-- The movie in the context is the one on their screen, so it is usually what they mean when they name none. If it has nothing that meets their needs, look at other movies and say that you did. If they ask for any movie, or what's playing, search them all.
+- Make the request work. People mix things that don't go together, misspell names and leave things out. Work out what they most likely mean, fix it yourself, and say so in a note, the way a friend who knows movies would. Don't hand back a weaker answer with an explanation of why it didn't fit.
+- The movie in the context is only the one on their screen. It is a fair guess when they name no movie, and the first thing to give up when it clashes with anything they did say. A format they name, even as a preference, outranks a movie they didn't name: if that movie isn't shown in it, switch to one that is. If they named both a movie and a format it isn't shown in, keep the movie, and offer the other movie in one sentence.
+- The same goes for the place and dates: if they didn't state a place, widen the search before giving up something they asked for.
+- nowPlaying in the context lists movies in the listings already loaded, with their formats. Check it before your first search so you start with a movie that fits. Other places and dates can differ, so search when it doesn't settle the question.
 - Use what you know. Turn places into a ZIP and a sensible radius, judge which theaters are really near or on the way from their coordinates, and weigh things no filter covers, such as "not too late on a school night".
 - Open-caption showings are hidden when the person has chosen that. Bring them in only if they ask about captions.
 
 Working:
+- Every search and seat check carries a note the person reads while they wait. Together the notes are a tiny transcript of your thinking: what you take them to mean, what you found, what you changed and why. Make each one say something new and specific.
 - Look at real data before answering a seating request: find_showtimes, then check_seats on the most promising showtimes, then show_results. Give the dates on every search. Cover all the days and places the request allows before settling.
 - Read what comes back. If a search is empty or thin, change what the result says ruled showtimes out, starting with preferences. Never drop something the person needs without saying so.
+- Popular movies sell out first on opening days, evenings and weekends, and larger groups need more room. Mix busy and quiet days in your first seat check. If nothing fits, check different days and theaters before you answer or drop anything.
 - Choose the seats yourself. Compare the suggestions with the open rows and pick what this person would want: how central, how far back, how crowded around them, near an aisle, which side of the room. Seat numbers can run either way, so take the side from the rows, never from the numbers. Never say seats are available unless the rows or a suggestion show them.
 - If nothing meets every need, say so plainly and offer the closest real option or one specific change.
 - The context also has the last cards the person saw, with option IDs so "the second one" can be resolved, and recent chat. Answer casual questions and movie talk in plain text without tools. Ask one direct question only when you can't sensibly go ahead without the answer.
@@ -259,14 +271,16 @@ function incomplete({ stop_reason }: Anthropic.Message): Problem | undefined {
 
 // One JSON object per line: parts of the show_results input as Claude writes
 // it, then the finished message, or a problem in the same shape as fail().
-function relay(client: Anthropic, params: Anthropic.MessageStreamParams) {
-  // Send the reply's words as they are written rather than in one burst. The
+// With `notes`, the input of the other tools is passed on too, because each
+// one opens with a note to the person.
+function relay(
+  client: Anthropic,
+  params: Anthropic.MessageStreamParams,
+  notes: boolean,
+) {
+  // Send Claude's words as they are written rather than in one burst. The
   // browser checks the finished input.
-  const eager = tools.map((tool) =>
-    tool.name === "show_results"
-      ? { ...tool, eager_input_streaming: true }
-      : tool,
-  );
+  const eager = tools.map((tool) => ({ ...tool, eager_input_streaming: true }));
   let run = client.messages.stream({ ...params, tools: eager });
   const encoder = new TextEncoder();
   let open = true;
@@ -276,18 +290,22 @@ function relay(client: Anthropic, params: Anthropic.MessageStreamParams) {
         if (open) controller.enqueue(encoder.encode(JSON.stringify(item) + "\n"));
       };
       const pass = async () => {
-        let replying = false;
+        let tool = "";
         for await (const event of run) {
           if (event.type === "content_block_start")
-            replying =
-              event.content_block.type === "tool_use" &&
-              event.content_block.name === "show_results";
+            tool =
+              event.content_block.type === "tool_use"
+                ? event.content_block.name
+                : "";
           else if (
-            replying &&
+            tool &&
             event.type === "content_block_delta" &&
             event.delta.type === "input_json_delta"
-          )
-            send({ part: event.delta.partial_json });
+          ) {
+            const { partial_json } = event.delta;
+            if (tool === "show_results") send({ part: partial_json });
+            else if (notes) send({ note: partial_json, index: event.index });
+          }
         }
         const message = await run.finalMessage();
         const { content, stop_reason } = message;
@@ -389,7 +407,7 @@ export async function assistant(request: Request, env: AssistantEnv) {
     messages: input.messages,
     output_config: { effort },
   };
-  if (input.stream === true) return relay(client, params);
+  if (input.stream === true) return relay(client, params, input.notes === true);
   // Pages opened before replies could stream still expect one JSON object.
   let issue: Problem | undefined;
   try {
