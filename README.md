@@ -42,6 +42,8 @@ The hosted site uses a TypeScript Worker and the same interface, scoring rules a
 
 Share [https://movieseats.app/](https://movieseats.app/) in Messages. The www address redirects to the same site. The initial HTML contains the preview card so it loads without running a search.
 
+Use **Share** beside a movie to send your applied search. The public preview shows the movie, dates, group size and optional area and seat zone. The highlighted seats illustrate the group size. Opening the link checks availability again. The ZIP and detailed filters stay in the fragment after `#` and are visible to anyone with the full link. Older links without the preview query still open the search with the original homepage card.
+
 Anyone with the link can search and open seat maps without an account. Saved screenings and preferences stay in each browser. Regular searches and seat scoring run without AI.
 
 ### Quick search

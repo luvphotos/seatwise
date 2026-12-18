@@ -142,3 +142,22 @@ export function sharedSearch(hash, today) {
   s.advanced.recline = get("recline") === "prefer" ? "prefer" : "";
   return s;
 }
+
+// Link readers cannot see the fragment. Only copy the public card fields
+// into the query string, never the ZIP, specific theaters or advanced settings.
+export function previewQuery(s) {
+  const query = new URLSearchParams({
+    film: s.movie,
+    day: s.start,
+    seats: String(s.party),
+  });
+  if (s.end !== s.start) query.set("through", s.end);
+  if (s.areas.length)
+    query.set(
+      "area",
+      s.areas.slice(0, 2).join(", ") +
+        (s.areas.length > 2 ? " +" + (s.areas.length - 2) : ""),
+    );
+  if (s.zone !== "anywhere") query.set("zone", s.zone);
+  return query.toString();
+}

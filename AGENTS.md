@@ -43,6 +43,8 @@ Never print, log or commit a token or API key. The Anthropic key is the Worker s
 
 ## Current state
 
+- Share preview work is isolated from Claude’s ongoing UI edits. New hosted links include a public preview query alongside the original filter fragment. The build generates the artwork in `.preview/` using Inter. Run `npm ci` after pulling the new build dependencies. Tested locally, pending deployment approval.
+
 Updated 2026-12-18. Replace this section when it changes; Git keeps the history.
 
 - **Live:** `658a281` from `claude/magical-fermi-v64onl`, Worker version `80987a1d-602a-4daa-bc7c-af5efcc7e447`. It has everything in `main` plus the rebuilt Quick search: the person's words decide, the manual filters are hints, it can search every movie at once, and Claude can choose its own seats (the app verifies them).

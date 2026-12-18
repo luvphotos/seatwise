@@ -1,6 +1,7 @@
 {
   "name": "movieseats-private",
   "main": "worker/index.ts",
+  "rules": [{ "type": "Data", "globs": ["**/*.bin"], "fallthrough": true }],
   "compatibility_date": "2026-09-01",
   "dev": { "host": "localhost" },
   "workers_dev": false,

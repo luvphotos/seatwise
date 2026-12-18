@@ -1,5 +1,5 @@
 import { hasOpenCaptions } from "./listings.mjs";
-import { searchHash, sharedSearch } from "./share.mjs";
+import { previewQuery, searchHash, sharedSearch } from "./share.mjs";
 import { initPickers, syncPickers } from "./pickers.js";
 import {
   experienceAllowed,
@@ -831,6 +831,7 @@ function shareResults() {
   const s = appliedSearch;
   if (!s?.movie) return;
   const url = new URL(location.pathname, location.origin);
+  if (hosted) url.search = previewQuery(s);
   url.hash = searchHash(s, $("sort").value);
   const area = s.areas.length
     ? s.areas.join(", ")

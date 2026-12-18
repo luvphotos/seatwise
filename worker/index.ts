@@ -1,3 +1,4 @@
+import { cardPath, shareResponse } from "./preview";
 import { assistant, type AssistantEnv } from "./assistant";
 export { AiBudget } from "./assistant";
 interface Env extends AssistantEnv {
@@ -164,6 +165,8 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext) {
   if (request.method !== "GET" && request.method !== "HEAD")
     return error("Method not allowed.", 405);
   if (url.pathname.startsWith("/api/")) return api(url, ctx);
+  if (url.pathname === cardPath || (url.pathname === "/" && url.searchParams.has("film")))
+    return shareResponse(request, env.ASSETS, ctx);
   return env.ASSETS.fetch(request);
 }
 export default {
@@ -189,7 +192,7 @@ export default {
     const path = new URL(request.url).pathname;
     if (
       response.ok &&
-      (path === "/movieseats-share.jpg" || path === "/apple-touch-icon.png")
+      (path === cardPath || path === "/movieseats-share.jpg" || path === "/apple-touch-icon.png")
     ) {
       out.headers.set("Cache-Control", "public, max-age=86400");
     }

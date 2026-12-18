@@ -1,3 +1,4 @@
+import "./build-preview.mjs";
 import { build } from "esbuild";
 import { readFile, writeFile, copyFile, mkdir } from "node:fs/promises";
 
