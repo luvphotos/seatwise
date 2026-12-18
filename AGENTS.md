@@ -45,13 +45,12 @@ Never print, log or commit a token or API key. The Anthropic key is the Worker s
 
 Updated 2026-12-18. Replace this section when it changes. Git keeps the history.
 
-- **Not deployed yet:** a movie version the person removes from Claude's filters (such as a 3D fan event) stays out of follow-ups until they ask for it. On the live site it still comes back.
-- **Live:** `ade09df`, Worker version `e137daff-f6ff-4cf4-8413-e55102ba82e3`. It has the Filters / AI switch, Claude's editable filters, live notes, switching to a movie that fits, and the seat grouping fix.
-- **Verified live with the real model:** with Dune on screen, "5 seats together with recliners, preferably Infinity Vision, till the 31st at an AMC" switched to Avengers: Doomsday and gave three picks in 37 s. The follow-up "anything earlier in the day?" took 12 s.
+- **Live:** `71c8683`, Worker version `e4fb4c8f-9c1d-4203-9092-4bdff0fcdb9d`. It has the Filters / AI switch, Claude's editable filters, live notes, switching to a movie that fits, and the seat grouping fix. A movie version the person removes stays out of follow-ups until they ask for it.
+- **Verified live with the real model:** with Dune on screen, "5 seats together with recliners, preferably Infinity Vision, till the 31st at an AMC" switched to Avengers: Doomsday and gave three picks in 37 s. The follow-up "anything earlier in the day?" took 12 s. Removing the Avengers 3D fan event by hand also held through a follow-up.
 - **Seat grouping, also used by Filters:** some rooms only link their wheelchair seats, and AMC recliners are linked in twos, so groups were wrongly told nothing was together. See `normalizeMap` and `pairedRuns` in `web/live-map.mjs`. The optional Python version (`cinema/seat_matching.py`) still has the old rule.
 - **Themes:** The Theme button opens 12 palettes with light, dark and system modes. Format badges, scores and actions have distinct colors.
 - **Not tested live:** asking for open captions, and a split group that has a match (the one tried, five people in IMAX, was sold out).
-- **To roll back:** `18da53bd-2b92-4b2a-864b-760521432eaa` (`7bd461e`) is the version before this one. Ask the owner first.
+- **To roll back:** `e137daff-f6ff-4cf4-8413-e55102ba82e3` (`ade09df`) is the version before this one. Ask the owner first.
 - **Branches:** `claude/magical-fermi-v64onl` is ahead of `main`, and the live site runs from it. Ask the owner before merging.
 - **Keep every tool field required** in `worker/assistant.ts`. When the dates were optional, Claude kept leaving them out and repeated the same search.
 - **Quick search replies verified with the real model:** two Dolby Cinema seats near Dix Hills, center, after 12 PM, Saturday or Sunday, gave two Dune picks in 12 s, and the reply streamed in. Anthropic accepts `eager_input_streaming` with `strict`.
