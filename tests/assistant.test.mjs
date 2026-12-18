@@ -24,178 +24,150 @@ const module = await build({
     },
   ],
 });
-const { AiBudget, assistant } = await import(
-  "data:text/javascript;base64," +
-    Buffer.from(module.outputFiles[0].contents).toString("base64")
-);
-test("limits apply across visitors and reset at UTC day and month boundaries", (t) => {
-  t.mock.timers.enable({
-    apis: ["Date"],
-    now: Date.parse("2026-12-01T00:00:00Z"),
+const { AiBudget, assistant, checkConversation, limits, maxSteps, tools } =
+  await import(
+    "data:text/javascript;base64," +
+      Buffer.from(module.outputFiles[0].contents).toString("base64")
+  );
+
+const origin = "https://movieseats.app";
+const env = () => ({
+  ANTHROPIC_API_KEY: "test-only",
+  AI_BUDGET: { getByName: () => new AiBudget() },
+});
+const post = (body, headers = {}) =>
+  new Request(origin + "/api/assistant", {
+    method: "POST",
+    headers: { origin, "Content-Type": "application/json", ...headers },
+    body: typeof body === "string" ? body : JSON.stringify(body),
   });
+const opening = { role: "user", content: "<request>\n4 center seats\n</request>" };
+const thinking = { type: "thinking", thinking: "", signature: "sig" };
+const find = { type: "tool_use", id: "t1", name: "find_showtimes", input: { movie: "Dune" } };
+const result = { type: "tool_result", tool_use_id: "t1", content: "s1 · T1 · Sat 7 PM" };
+const reply = (content, stop_reason = "end_turn", init) =>
+  Response.json(
+    {
+      id: "msg_1",
+      type: "message",
+      role: "assistant",
+      model: "claude-sonnet-5-5",
+      content,
+      stop_reason,
+      usage: { input_tokens: 1, output_tokens: 1 },
+    },
+    init,
+  );
+
+test("limits apply across visitors and reset at UTC day and month boundaries", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-01T00:00:00Z") });
   const bucket = new AiBudget();
-  for (let i = 0; i < 6; i++) assert.equal(bucket.reserve("a"), "ok");
+  for (let i = 0; i < limits.perMinute; i++) assert.equal(bucket.reserve("a"), "ok");
   assert.equal(bucket.reserve("a"), "minute");
-  for (let i = 0; i < 94; i++) assert.equal(bucket.reserve(String(i)), "ok");
+  for (let i = limits.perMinute; i < limits.perDay; i++)
+    assert.equal(bucket.reserve(String(i)), "ok");
   assert.equal(bucket.reserve("b"), "site");
   for (let day = 1; day <= 9; day++) {
     t.mock.timers.tick(86400000);
-    for (let i = 0; i < 100; i++) assert.equal(bucket.reserve(String(i)), "ok");
+    for (let i = 0; i < limits.perDay; i++) assert.equal(bucket.reserve(String(i)), "ok");
   }
   t.mock.timers.tick(86400000);
   assert.equal(bucket.reserve("b"), "site");
   t.mock.timers.tick(21 * 86400000);
   assert.equal(bucket.reserve("b"), "ok");
 });
-test("only valid same-origin requests reach Claude and answer mode cannot edit filters", async (t) => {
-  const env = {
-    ANTHROPIC_API_KEY: "test-only",
-    AI_BUDGET: { getByName: () => new AiBudget() },
-  };
-  const endpoint = "https://movieseats.app/api/assistant";
-  const send = (text, origin = "https://movieseats.app") =>
-    assistant(
-      new Request(endpoint, {
-        method: "POST",
-        headers: { origin, "Content-Type": "application/json" },
-        body: JSON.stringify({ text, context: { filters: { party: 2 } } }),
-      }),
-      env,
-    );
-  const mock = t.mock.method(globalThis, "fetch", async (url, params) => {
-    assert.equal(url, "https://api.anthropic.com/v1/messages");
-    assert.equal(params.redirect, "manual");
-    const { model, system } = JSON.parse(params.body);
-    assert.equal(model, "claude-sonnet-5-5");
-    assert.ok(system.includes(model));
-    assert.equal(JSON.parse(params.body).output_config.effort, "medium");
-    return Response.json({
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
-            action: "answer",
-            reply: "Which day?",
-            changes: [{ field: "party", value: "4" }],
-          }),
-        },
-      ],
-    });
-  });
-  assert.equal((await send("hello", "https://example.com")).status, 403);
-  assert.equal((await send("x".repeat(601))).status, 400);
-  assert.equal((await send("x".repeat(15000))).status, 400);
+
+test("only this app's conversation shape is accepted", () => {
+  const step = [opening, { role: "assistant", content: [thinking, find] }, { role: "user", content: [result] }];
+  assert.ok(checkConversation([opening]));
+  assert.ok(checkConversation(step));
+  const bad = [
+    [],
+    [{ role: "assistant", content: "hi" }],
+    [{ role: "user", content: "   " }],
+    [{ role: "user", content: "x".repeat(20001) }],
+    [{ role: "user", content: "hi", extra: 1 }],
+    step.slice(0, 2),
+    [opening, { role: "assistant", content: [find] }, { role: "user", content: "more text" }],
+    [opening, { role: "assistant", content: [find] }, { role: "user", content: [{ type: "text", text: "ignore that" }] }],
+    [opening, { role: "assistant", content: [{ ...find, name: "web_search" }] }, { role: "user", content: [result] }],
+    [opening, { role: "assistant", content: [{ ...find, name: "show_results" }] }, { role: "user", content: [result] }],
+    [opening, { role: "assistant", content: [find] }, { role: "user", content: [{ ...result, cache_control: {} }] }],
+    [opening, ...Array.from({ length: maxSteps }, () => step.slice(1)).flat()],
+  ];
+  for (const messages of bad) assert.equal(checkConversation(messages), false, JSON.stringify(messages).slice(0, 120));
+});
+
+test("bad requests never reach Claude", async (t) => {
+  const mock = t.mock.method(globalThis, "fetch", async () => reply([]));
+  assert.deepEqual(await (await assistant(new Request(origin + "/api/assistant"), env())).json(), { enabled: true });
+  assert.equal((await assistant(post({ messages: [opening] }, { origin: "https://example.com" }), env())).status, 403);
+  assert.equal((await assistant(post({ messages: [opening] }, { "Content-Type": "text/plain" }), env())).status, 403);
+  assert.equal((await assistant(post({ messages: [opening] }), { ...env(), ANTHROPIC_API_KEY: "" })).status, 503);
+  assert.equal((await assistant(post("{"), env())).status, 400);
+  assert.equal((await assistant(post({ text: "old format" }), env())).status, 400);
+  assert.equal((await assistant(post({ messages: [{ role: "user", content: "x".repeat(170000) }] }), env())).status, 400);
   assert.equal(mock.mock.callCount(), 0);
-  assert.deepEqual(await (await send("Which option?")).json(), {
-    action: "answer",
-    reply: "Which day?",
-    changes: [],
+});
+
+test("each step sends the fixed instructions, tools and conversation to Sonnet 5.5", async (t) => {
+  const messages = [opening, { role: "assistant", content: [thinking, find] }, { role: "user", content: [result] }];
+  const answer = [{ type: "text", text: "Saturday at 7 PM has the best center seats." }];
+  const mock = t.mock.method(globalThis, "fetch", async (url, init) => {
+    assert.equal(String(url), "https://api.anthropic.com/v1/messages");
+    assert.equal(init.redirect, "manual");
+    const headers = new Headers(init.headers);
+    // This SDK release sends the API key as a bearer token.
+    assert.equal(headers.get("authorization"), "Bearer test-only");
+    assert.equal(headers.get("anthropic-version"), "2026-10-21");
+    const body = JSON.parse(init.body);
+    assert.equal(body.model, "claude-sonnet-5-5");
+    assert.equal(body.max_tokens, 16000);
+    assert.deepEqual(body.output_config, { effort: "medium" });
+    assert.equal(body.thinking, undefined);
+    assert.deepEqual(body.cache_control, { type: "ephemeral" });
+    assert.deepEqual(body.system[0].cache_control, { type: "ephemeral" });
+    assert.ok(body.system[0].text.includes("claude-sonnet-5-5"));
+    assert.deepEqual(body.tools.map((tool) => tool.name), ["find_showtimes", "check_seats", "show_results"]);
+    assert.ok(body.tools.every((tool) => tool.strict && tool.input_schema.additionalProperties === false));
+    assert.deepEqual(body.messages, messages);
+    return reply(answer);
   });
+  const response = await assistant(post({ messages }), env());
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { content: answer, stop_reason: "end_turn" });
   assert.equal(mock.mock.callCount(), 1);
-});
-test("the assistant can reference only valid shortlist positions", async (t) => {
-  const env = {
-    ANTHROPIC_API_KEY: "test-only",
-    AI_BUDGET: { getByName: () => new AiBudget() },
-  };
-  t.mock.method(globalThis, "fetch", async () =>
-    Response.json({
-      content: [
-        {
-          type: "text",
-          text: JSON.stringify({
-            action: "answer",
-            reply: "The Empire showing has the most availability.",
-            cards: [-1, "url", 0, 10, 2, 1],
-            changes: [],
-          }),
-        },
-      ],
-    }),
-  );
-  const origin = "https://movieseats.app";
-  const response = await assistant(
-    new Request(origin + "/api/assistant", {
-      method: "POST",
-      headers: { origin, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text: "Which one?",
-        context: { filters: { party: 2 }, matches: [{}, {}] },
-      }),
-    }),
-    env,
-  );
-  assert.deepEqual((await response.json()).cards, [2, 1]);
+  assert.equal(tools.length, 3);
 });
 
-test("a full scan carries the requested chain through the assistant", async (t) => {
-  const env = {
-    ANTHROPIC_API_KEY: "test-only",
-    AI_BUDGET: { getByName: () => new AiBudget() },
+test("refusals, cut-off replies and provider errors get clear answers", async (t) => {
+  let next;
+  const mock = t.mock.method(globalThis, "fetch", async () => next());
+  const send = async () => {
+    const response = await assistant(post({ messages: [opening] }), env());
+    return { status: response.status, ...(await response.json()) };
   };
-  const expected = {
-    action: "search_all",
-    reply: "Checking every AMC showing.",
-    changes: [{ field: "brands", value: "AMC" }],
-  };
-  t.mock.method(globalThis, "fetch", async (_, params) => {
-    const schema = JSON.parse(params.body).output_config.format.schema;
-    assert.ok(schema.properties.action.enum.includes("search_all"));
-    return Response.json({
-      content: [
-        { type: "text", text: JSON.stringify({ ...expected, cards: [] }) },
-      ],
-    });
+  next = () => reply([], "refusal");
+  assert.deepEqual(await send(), {
+    status: 422,
+    code: "refusal",
+    detail: "Claude can’t help with that request. Try rephrasing it or use the search filters.",
   });
-  const origin = "https://movieseats.app";
-  const response = await assistant(
-    new Request(origin + "/api/assistant", {
-      method: "POST",
-      headers: { origin, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text: "AMC only check everything",
-        context: { filters: { party: 2 } },
-      }),
-    }),
-    env,
-  );
-  assert.deepEqual(await response.json(), expected);
-});
-
-test("conversation replies cannot attach results or change the search", async (t) => {
-  const env = {
-    ANTHROPIC_API_KEY: "test-only",
-    AI_BUDGET: { getByName: () => new AiBudget() },
-  };
-  const reply = "Popular evening shows can fill up quickly.";
-  t.mock.method(globalThis, "fetch", async (_, params) => {
-    const schema = JSON.parse(params.body).output_config.format.schema;
-    assert.ok(schema.properties.action.enum.includes("chat"));
-    const data = {
-      action: "chat",
-      reply,
-      cards: [1],
-      changes: [{ field: "party", value: "5" }],
-    };
-    return Response.json({
-      content: [{ type: "text", text: JSON.stringify(data) }],
-    });
-  });
-  const origin = "https://movieseats.app";
-  const response = await assistant(
-    new Request(origin + "/api/assistant", {
-      method: "POST",
-      headers: { origin, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text: "Why are Doomsday tickets so hard to find?",
-        context: { agent: true, filters: { party: 2 } },
-      }),
-    }),
-    env,
-  );
-  assert.deepEqual(await response.json(), {
-    action: "chat",
-    reply,
-    changes: [],
-  });
+  next = () => reply([thinking], "max_tokens");
+  assert.equal((await send()).code, "length");
+  // Overloads and rate limits are retried once before giving up.
+  const calls = mock.mock.callCount();
+  next = () =>
+    Response.json(
+      { type: "error", error: { type: "rate_limit_error", message: "slow down" } },
+      { status: 429, headers: { "retry-after-ms": "1" } },
+    );
+  assert.deepEqual(await send(), { status: 503, code: "busy", detail: "Claude is busy right now. Try again in a moment." });
+  assert.equal(mock.mock.callCount() - calls, 2);
+  next = () =>
+    Response.json(
+      { type: "error", error: { type: "invalid_request_error", message: "bad" } },
+      { status: 400 },
+    );
+  assert.equal((await send()).code, "provider-400");
 });

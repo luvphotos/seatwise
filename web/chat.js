@@ -1,4 +1,4 @@
-import { shortcut, referencedMatches } from "./chat-context.mjs";
+import { shortcut } from "./chat-context.mjs";
 import { groupLabel, placementName } from "./grouping.mjs";
 const $ = (id) => document.getElementById(id);
 const history = [];
@@ -17,7 +17,7 @@ function add(parent, tag, text, style) {
 export function openChat({
   icon,
   api,
-  context,
+  converse,
   currentMovie,
   progress,
   apply,
@@ -176,111 +176,83 @@ export function openChat({
       if (history.length > 8) history.shift();
     };
     let timer, response;
-    try {
-      let reply,
-        choices = [];
-      if (command) reply = { action: "search", changes: command.changes };
-      else {
-        const sample = context(displayed);
-        choices = sample.choices;
-        const payload = {
-          text,
-          context: sample.data,
-          history: history
-            .slice(-4)
-            .map((t) => ({ ...t, text: t.text.slice(0, 500) })),
-        };
-        reply = await (await api("assistant", payload, signal)).json();
-      }
-      if (signal.aborted) return;
-      let answer = reply.reply,
-        matches = referencedMatches(reply.cards, choices);
-      const exhaustive = command?.all || reply.action === "search_all";
-      const search =
-        exhaustive || reply.action === "search" || reply.action === "more";
-      if (search) {
-        status.textContent = "Checking showtimes and seat maps…";
-        timer = setInterval(() => {
-          if (signal.aborted) return;
-          const { busy, checked, total, count } = progress();
-          if (busy && total)
-            status.textContent =
-              "Checked " +
-              checked +
-              " of " +
-              total +
-              " showtimes · " +
-              count +
-              (count === 1 ? " match" : " matches");
-        }, 250);
-        let report =
-          command?.more || reply.action === "more"
-            ? await more(signal)
-            : await apply(
-                reply.changes,
-                signal,
-                command?.undo ? undo : null,
-                exhaustive,
-              );
+    const watch = () => {
+      timer ??= setInterval(() => {
         if (signal.aborted) return;
-        if (command?.undo) undo = null;
+        const { busy, checked, total, count } = progress();
+        if (busy && total)
+          status.textContent =
+            "Checked " +
+            checked +
+            " of " +
+            total +
+            " showtimes · " +
+            count +
+            (count === 1 ? " match" : " matches");
+      }, 250);
+    };
+    try {
+      let answer,
+        matches = [],
+        search = false;
+      if (command) {
+        // Quick commands repeat or undo a search without a model call.
+        const exhaustive = !!command.all;
+        search = true;
+        status.textContent = "Checking showtimes and seat maps…";
+        watch();
+        const report = command.more
+          ? await more(signal)
+          : await apply(
+              command.changes,
+              signal,
+              command.undo ? undo : null,
+              exhaustive,
+            );
+        if (signal.aborted) return;
+        if (command.undo) undo = null;
         else if (report.previous) undo = report.previous;
         proposal = null;
         matches = top();
-        let advice = "";
-        // The model can request one additional evidence batch. Never let
-        // review change a constraint or launch another unbounded scan.
-        if (!command && !report.stopped) {
-          for (let round = 0; round < 2; round++) {
-            const sample = context([]);
-            status.textContent = "Reviewing the checked seat maps…";
-            const canContinue = round === 0 && canLoad() && !exhaustive;
-            try {
-              const decision = await (
-                await api(
-                  "assistant",
-                  {
-                    text,
-                    context: { ...sample.data, review: true, canContinue },
-                    history: history
-                      .slice(-2)
-                      .map((t) => ({ ...t, text: t.text.slice(0, 300) })),
-                  },
-                  signal,
-                )
-              ).json();
-              if (decision.action === "answer") {
-                const selected = referencedMatches(
-                  decision.cards,
-                  sample.choices,
-                );
-                if (selected.length) matches = selected;
-                advice = decision.reply;
-                break;
-              }
-              if (decision.action !== "more" || !canContinue) break;
-            } catch {
-              if (signal.aborted) return;
-              advice =
-                "The AI review was unavailable. Here are the verified search results.";
-              break;
-            }
-            report = await more(signal);
-            matches = top();
-            if (report.stopped) break;
-          }
-        }
-        if (signal.aborted) return;
         answer =
-          (command?.undo ? "Restored your previous chat search.\n" : "") +
-          report.text +
-          (advice ? "\n" + advice : "");
+          (command.undo ? "Restored your previous chat search.\n" : "") +
+          report.text;
       } else {
+        // Claude looks up showtimes, checks seat maps and picks the results.
+        const turn = await converse({
+          text,
+          displayed,
+          api,
+          signal,
+          history: history
+            .slice(-4)
+            .map((t) => ({ ...t, text: t.text.slice(0, 500) })),
+          onStep(name, input) {
+            if (name === "find_showtimes")
+              status.textContent = "Looking up showtimes…";
+            if (name === "check_seats") {
+              const n = input.showtimes?.length ?? 0;
+              status.textContent =
+                "Checking " + n + (n === 1 ? " seat map…" : " seat maps…");
+              watch();
+            }
+          },
+        });
+        if (signal.aborted) return;
+        search = turn.searched;
+        if (turn.previous) undo = turn.previous;
         proposal = null;
-        if (reply.action === "chat") matches = [];
+        matches = turn.matches;
+        if (turn.exhausted && search && !matches.length) matches = top();
+        answer =
+          turn.reply ||
+          (search
+            ? turn.report + "\nHere are the best checked options so far."
+            : "I couldn’t work that out. Try rephrasing, or use the filters.");
       }
+      const conversation = !search && !matches.length;
       status.remove();
-      if (reply.action !== "chat") oldMatches?.remove();
+      if (!conversation) oldMatches?.remove();
       oldProposal?.remove();
       save("user", text);
       save("assistant", answer);
@@ -290,7 +262,6 @@ export function openChat({
         btn.onclick = () => submit(proposal.text, proposal);
       }
       if (search || matches.length) results(search, matches);
-      else if (reply.action !== "chat") displayed = [];
     } catch (err) {
       if (signal.aborted) return;
       status.textContent = err.message;

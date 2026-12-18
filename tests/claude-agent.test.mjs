@@ -1,0 +1,287 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  createTools,
+  describeOption,
+  opening,
+  rowMap,
+  runTurn,
+} from "../web/claude-agent.mjs";
+import { normalizeMap } from "../web/live-map.mjs";
+import { prepare } from "../web/ranking.mjs?v=5";
+
+const today = "2026-12-18";
+const filters = {
+  movie: "",
+  party: 2,
+  brands: [],
+  theaters: [],
+  areas: ["Manhattan"],
+  zip: "10001",
+  radius: 5,
+  start: today,
+  end: today,
+  preferredDate: "",
+  earliest: "",
+  latest: "",
+  strictTime: false,
+  picks: [],
+  excluded: [],
+  preferredFormats: [],
+  layouts: [],
+  rows: 1,
+  spaces: 1,
+  minBlock: 1,
+  minSeat: 0,
+  minRoom: 0,
+  crowd: 100,
+  zone: "anywhere",
+  access: true,
+  sides: false,
+  front: false,
+  behind: false,
+  heated: false,
+  skip: 0,
+  recline: "",
+  blocks: "",
+  bounds: "",
+  objective: "",
+};
+function room() {
+  const seats = Array.from({ length: 60 }, (_, i) => ({
+    id: String.fromCharCode(65 + Math.floor(i / 10)) + (i % 10),
+    row: Math.floor(i / 10),
+    column: i % 10,
+    // An aisle after the fifth seat in every row.
+    x: (i % 10) * 12 + (i % 10 >= 5 ? 20 : 0),
+    y: Math.floor(i / 10) * 12,
+    width: 10,
+    height: 10,
+    status: i === 25 ? "S" : "A",
+    type: i === 26 ? "wheelchair" : "regular",
+  }));
+  return prepare(normalizeMap("map", { seats }, 1));
+}
+function show(i, overrides = {}) {
+  return {
+    id: "v2-" + String(i).padStart(64, "0"),
+    movieTitle: "Example Movie",
+    name: i % 2 ? "AMC Empire 25" : "Regal Union Square",
+    date: today,
+    time: String(10 + (i % 12)).padStart(2, "0") + ":00",
+    displayTime: (i % 12 || 12) + ":00 PM",
+    format: "IMAX",
+    formats: ["IMAX"],
+    amenities: "Reserved seating, Recliners",
+    area: "Manhattan",
+    miles: null,
+    lat: 40.75,
+    lon: -73.99,
+    ...overrides,
+  };
+}
+const brand = (s) => s.name.split(" ")[0];
+function setup(catalog = [show(1), show(2), show(3, { movieTitle: "Other" })]) {
+  const checked = [];
+  const tools = createTools({
+    read: () => structuredClone(filters),
+    today,
+    brand,
+    listings: async () => catalog,
+    async examine(engine, chosen) {
+      checked.push(chosen.map((s) => s.id));
+      return new Map(
+        chosen.map((s) => {
+          const map = room();
+          return [s.id, { map, result: engine.evaluate(s, map) }];
+        }),
+      );
+    },
+  });
+  return { tools, checked };
+}
+
+test("find_showtimes lists titles, then a movie's theaters and showtimes", async () => {
+  const { tools } = setup();
+  const titles = await tools.tools.find_showtimes({ movie: "" });
+  assert.match(titles, /Example Movie \(2\)/);
+  assert.match(titles, /Other \(1\)/);
+  const list = await tools.tools.find_showtimes({ movie: "example" });
+  assert.match(list, /^Example Movie · Manhattan/);
+  assert.match(list, /T1 · AMC Empire 25 · Manhattan · 40\.750,-73\.990/);
+  assert.match(list, /s1 · T1 · .* · IMAX · Recliners/);
+  assert.doesNotMatch(list, /Other/);
+  const one = await tools.tools.find_showtimes({ movie: "example", theater: "union" });
+  assert.match(one, /Regal Union Square/);
+  assert.doesNotMatch(one, /AMC Empire/);
+});
+
+test("find_showtimes pages long listings and validates dates", async () => {
+  const many = Array.from({ length: 100 }, (_, i) => show(i));
+  const { tools } = setup(many);
+  const first = await tools.tools.find_showtimes({ movie: "Example Movie" });
+  assert.match(first, /Showtimes 1–80 of 100/);
+  assert.match(first, /More: offset 80/);
+  const next = await tools.tools.find_showtimes({ movie: "Example Movie", offset: 80 });
+  assert.match(next, /Showtimes 81–100 of 100/);
+  assert.doesNotMatch(next, /More:/);
+  await assert.rejects(
+    tools.tools.find_showtimes({ movie: "Example Movie", start: "2026-12-01" }),
+  );
+});
+
+test("check_seats returns verified options, a row map and pickable IDs", async () => {
+  const { tools, checked } = setup();
+  await tools.tools.find_showtimes({ movie: "Example Movie" });
+  // The aisle splits each row into blocks of five, so no three side-by-side
+  // seats fit inside the center zone of this small room.
+  const none = await tools.tools.check_seats({
+    showtimes: ["s1"],
+    party: 3,
+    zone: "center",
+  });
+  assert.match(none, /No option fits these seating rules/);
+  const out = await tools.tools.check_seats({
+    showtimes: ["s1", "s2"],
+    party: 2,
+    zone: "center",
+    show_map: true,
+  });
+  assert.deepEqual(checked[1], [show(1).id, show(2).id]);
+  assert.match(out, /60 seats, 2% unavailable \(59 open\)/);
+  assert.match(out, /s1\.1: .* · Side by side · row . of 6 · /);
+  const map = out.split("Map, screen at top")[1];
+  assert.match(map, /C {2}ooooo xwooo/);
+  const option = tools.option("s1.1");
+  assert.equal(option.id, show(1).id);
+  assert.equal(option.group.group.length, 2);
+  assert.ok(option.group.group.every((s) => s.status === "A"));
+});
+
+test("check_seats accepts custom blocks and rejects bad requests", async () => {
+  const { tools } = setup();
+  await tools.tools.find_showtimes({ movie: "Example Movie" });
+  const out = await tools.tools.check_seats({
+    showtimes: ["s1"],
+    party: 3,
+    blocks: "2:center|1:anywhere",
+  });
+  assert.match(out, /s1\.1: .* \+ /);
+  await assert.rejects(tools.tools.check_seats({ showtimes: ["s99"] }), /Unknown showtime/);
+  await assert.rejects(
+    tools.tools.check_seats({ showtimes: Array.from({ length: 13 }, (_, i) => "s" + i) }),
+    /at most 12/,
+  );
+  await assert.rejects(
+    tools.tools.check_seats({ showtimes: ["s1"], party: 3, blocks: "2:center" }),
+  );
+});
+
+test("seat summaries and row maps describe the room", () => {
+  const map = room();
+  const lines = rowMap(map).split("\n");
+  assert.equal(lines.length, 6);
+  assert.equal(lines[2], "C  ooooo xwooo");
+  const group = { group: [map.byId.get("D2"), map.byId.get("D3")], seat: 80, score: 75 };
+  assert.match(describeOption(map, group), /D2 \+ D3 · Side by side · row D of 6 · left middle · view 80/);
+});
+
+test("a card keeps the same ID across messages", async () => {
+  const { tools } = setup();
+  await tools.tools.find_showtimes({ movie: "Example Movie" });
+  await tools.tools.check_seats({ showtimes: ["s1"] });
+  const { group } = tools.option("s1.1");
+  const card = { ...show(1), ...group, picked: group };
+  assert.equal(tools.label(card), "s1.1");
+  tools.reset();
+  assert.equal(tools.option("s1.1"), undefined);
+});
+
+test("the loop sends Claude's turns back unchanged and stops at show_results", async () => {
+  const sent = [];
+  const thinking = { type: "thinking", thinking: "", signature: "sig-1" };
+  const replies = [
+    {
+      stop_reason: "tool_use",
+      content: [
+        thinking,
+        { type: "tool_use", id: "t1", name: "find_showtimes", input: { movie: "x" } },
+        { type: "tool_use", id: "t2", name: "check_seats", input: { showtimes: [] } },
+      ],
+    },
+    {
+      stop_reason: "tool_use",
+      content: [
+        {
+          type: "tool_use",
+          id: "t3",
+          name: "show_results",
+          input: { reply: "Row H at 7 PM is best.", picks: ["s1.1"] },
+        },
+      ],
+    },
+  ];
+  const steps = [];
+  const turn = await runTurn({
+    opening: "hello",
+    request: async (body) => {
+      sent.push(structuredClone(body));
+      return replies.shift();
+    },
+    tools: {
+      find_showtimes: async () => "listing",
+      check_seats: async () => {
+        throw Error("Pass showtime IDs.");
+      },
+    },
+    onStep: (name) => steps.push(name),
+  });
+  assert.deepEqual(turn, { reply: "Row H at 7 PM is best.", picks: ["s1.1"], searched: false });
+  assert.equal(sent.length, 2);
+  assert.deepEqual(steps, ["find_showtimes", "check_seats"]);
+  const [, assistant, results] = sent[1].messages;
+  assert.deepEqual(assistant.content[0], thinking);
+  assert.deepEqual(results.content, [
+    { type: "tool_result", tool_use_id: "t1", content: "listing" },
+    { type: "tool_result", tool_use_id: "t2", content: "Pass showtime IDs.", is_error: true },
+  ]);
+});
+
+test("plain text ends a turn and the step limit asks Claude to finish", async () => {
+  const chat = await runTurn({
+    opening: "hi",
+    request: async () => ({ stop_reason: "end_turn", content: [{ type: "text", text: "Hey!" }] }),
+    tools: {},
+  });
+  assert.deepEqual(chat, { reply: "Hey!", picks: [], searched: false });
+  const sent = [];
+  const busy = await runTurn({
+    opening: "go",
+    steps: 3,
+    request: async (body) => {
+      sent.push(structuredClone(body));
+      return {
+        stop_reason: "tool_use",
+        content: [{ type: "tool_use", id: "t" + sent.length, name: "check_seats", input: {} }],
+      };
+    },
+    tools: { check_seats: async () => "ok" },
+  });
+  assert.equal(busy.exhausted, true);
+  assert.equal(busy.searched, true);
+  assert.equal(sent.length, 3);
+  assert.doesNotMatch(sent[1].messages.at(-1).content[0].content, /Step limit/);
+  assert.match(sent[2].messages.at(-1).content[0].content, /Step limit reached/);
+});
+
+test("the opening message separates context, chat and the request", () => {
+  const text = opening({
+    context: { today },
+    history: [{ role: "user", text: "4 seats" }],
+    text: "the second one",
+  });
+  assert.equal(
+    text,
+    '<context>\n{"today":"2026-12-18"}\n</context>\n<recent_chat>\nuser: 4 seats\n</recent_chat>\n<request>\nthe second one\n</request>',
+  );
+});

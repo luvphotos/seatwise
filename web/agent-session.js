@@ -3,6 +3,7 @@ import { shortlist } from "./chat-context.mjs";
 import { categories } from "./experience.mjs";
 import { prepare } from "./ranking.mjs?v=5";
 import { loadMaps } from "./live-map.mjs";
+import { createTools, opening, runTurn } from "./claude-agent.mjs";
 
 export function createAgent({
   seed,
@@ -28,7 +29,6 @@ export function createAgent({
     return {
       choices,
       data: {
-        agent: true,
         today,
         weekday: new Date(today + "T12:00:00").toLocaleDateString("en-US", {
           weekday: "long",
@@ -43,12 +43,15 @@ export function createAgent({
               ...stats(),
               remaining: session.candidates.length - session.maps.size,
               scope: session.description,
-              theaters: [
-                ...new Set(session.candidates.map((s) => s.name)),
-              ].slice(0, 12),
             }
           : source().stats,
-        matches,
+        // The cards the person can see, with IDs Claude can pick again.
+        cards: matches
+          .filter((m) => m.shown)
+          .map(({ number, shown, ...facts }) => ({
+            option: tools.label(choices[number - 1]),
+            ...facts,
+          })),
       },
     };
   }
@@ -105,7 +108,7 @@ export function createAgent({
       worker.terminate();
     }
   }
-  async function scan(signal, all) {
+  async function scan(signal, all, list) {
     const active = session;
     const controller = new AbortController();
     running = controller;
@@ -121,9 +124,9 @@ export function createAgent({
     try {
       await auditoriums.ready;
       signal.throwIfAborted();
-      const pending = active.candidates
+      const pending = (list ?? active.candidates)
         .filter((s) => !active.maps.has(s.id))
-        .slice(0, all ? Infinity : 36);
+        .slice(0, list || all ? Infinity : 36);
       const shows = new Map(pending.map((s) => [s.id, s]));
       function receive(map) {
         if (controller.signal.aborted || signal.aborted) return;
@@ -184,8 +187,81 @@ export function createAgent({
       result.previous = previous;
     return result;
   }
+  // Claude picked these showtimes. Re-score every map already loaded under
+  // the new seating rules, then load the rest. The results board updates live.
+  async function examine(engine, chosen, signal) {
+    const previous = session;
+    const same = previous?.p.movie === engine.p.movie;
+    const maps = same ? previous.maps : new Map();
+    const known = new Map(
+      [
+        ...(same ? (previous.shows?.values() ?? previous.candidates) : []),
+        ...engine.candidates,
+      ].map(
+        (s) => [s.id, s],
+      ),
+    );
+    session = {
+      ...engine,
+      shows: known,
+      cache: same ? null : previous?.maps,
+      maps,
+      results: [],
+      missing: 0,
+    };
+    for (const [id, map] of maps) {
+      if (!map.layout) {
+        session.missing++;
+        continue;
+      }
+      const result = known.has(id) && session.evaluate(known.get(id), map);
+      if (result) session.results.push(result);
+    }
+    await scan(signal, false, chosen);
+    return new Map(
+      chosen.map((s) => [
+        s.id,
+        {
+          map: session.maps.get(s.id),
+          result: session.results.find((r) => r.id === s.id),
+        },
+      ]),
+    );
+  }
+  const tools = createTools({
+    read,
+    today,
+    brand,
+    listings: (draft, signal) => listings(listingQuery(draft), signal),
+    examine,
+  });
+  async function converse({ text, history, displayed, api, signal, onStep }) {
+    const previous = structuredClone(read());
+    const turn = await runTurn({
+      request: async (body, s) => (await api("assistant", body, s)).json(),
+      opening: opening({ context: context(displayed).data, history, text }),
+      tools: tools.tools,
+      signal,
+      onStep,
+    });
+    if (session && JSON.stringify(previous) !== JSON.stringify(session.p)) {
+      initial ??= previous;
+      turn.previous = previous;
+    }
+    // Show the exact option Claude chose, from the latest checked results.
+    turn.matches = [];
+    for (const k of new Set(turn.picks)) {
+      const option = tools.option(k);
+      const row = option && rows().find((r) => r.id === option.id);
+      if (row && turn.matches.length < 3)
+        turn.matches.push({ ...row, ...option.group, picked: option.group });
+    }
+    if (session) turn.report = report().text;
+    return turn;
+  }
   return {
     context,
+    converse,
     apply,
     progress: stats,
     currentMovie: () => read().movie,
@@ -197,12 +273,13 @@ export function createAgent({
     inspect: (r) => {
       const latest = rows().find((s) => s.id === r.id);
       if (!latest) return false;
-      inspect(latest);
+      inspect(r.picked ? { ...latest, ...r.picked, picked: r.picked } : latest);
       return true;
     },
     clearAgent() {
       running?.abort();
       session = initial = lastCatalog = null;
+      tools.reset();
       paint(null);
     },
     resume() {
