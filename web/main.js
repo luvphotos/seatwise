@@ -1,6 +1,7 @@
 import { createTheaters } from "./theaters.js";
 import { createHome } from "./home.js";
 import { initSettings, openUnder } from "./settings-box.js";
+import { length } from "./units.mjs";
 import { hasOpenCaptions } from "./listings.mjs";
 import { previewQuery, searchHash, sharedSearch } from "./share.mjs";
 import { initPickers, syncPickers } from "./pickers.js";
@@ -1974,7 +1975,7 @@ function roomDetails(map) {
     : profile.centers || profile.geometry
       ? "The live chart differs from the published model. Scores use the live layout."
       : "The screen size is from a third-party listing. No row angles are available, so scores use the live layout.";
-  return `<details class="roomInfo"><summary>${detailed(map) ? "Detailed view" : map.optics ? "Modeled view" : "Layout estimate"} · ${width} × ${height} m screen</summary>
+  return `<details class="roomInfo"><summary>${detailed(map) ? "Detailed view" : map.optics ? "Modeled view" : "Layout estimate"} · ${length(width, height)} screen</summary>
     <p>${note} <a href="${esc(profile.source)}" target="_blank" rel="noopener noreferrer">${source} ↗</a></p></details>`;
 }
 // Rooms where every seat has its own calculated view.
@@ -1985,7 +1986,7 @@ function seatStats(seat) {
   const stat = (label, value, detail, score) =>
     `<div><dt>${label}</dt><dd>${value}</dd><small${score === undefined ? "" : ` style="--c:${qualityBand(score).color}"`}>${detail}</small></div>`;
   return `<p>${viewReason(seat.view)}</p><dl>${
-    stat("To the screen", Math.round(meters * 3.281) + " ft", meters.toFixed(1) + " m") +
+    stat("To the screen", length(meters), "Estimated") +
     stat("Screen fills", Math.round(span) + "°", "Size " + scores.size + "/100", scores.size) +
     stat("Look up", Math.round(top) + "°", "Neck " + scores.neck + "/100", scores.neck) +
     stat(
@@ -2001,10 +2002,10 @@ function centerMetrics(map, seat) {
   const tilt = Math.round(view.tilt);
   return (
     "Row " +
-    map.rows[seat.index].label +
+    esc(map.rows[seat.index].label) +
     " center · ≈ " +
-    view.meters.toFixed(1) +
-    " m away · " +
+    length(view.meters) +
+    " away · " +
     Math.round(view.span) +
     "° wide · " +
     (tilt === 0 ? "level" : Math.abs(tilt) + "° " + (tilt > 0 ? "up" : "down"))
@@ -2061,7 +2062,7 @@ function inspect(r) {
     mode = "overall";
   const describe = (seat) => {
     if (detailed(map)) $("seatStats").innerHTML = seatStats(seat);
-    else if (map.optics) $("rowMetrics").textContent = centerMetrics(map, seat);
+    else if (map.optics) $("rowMetrics").innerHTML = centerMetrics(map, seat);
   };
   $("idealRow").value = map.ideal ?? "";
   syncPickers();

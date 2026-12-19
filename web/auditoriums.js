@@ -3,12 +3,13 @@ import { catalog } from "./room-catalog.mjs";
 import { viewReason, viewModes } from "./room-model.mjs";
 import { hallSeats, matchChart } from "./hall-model.mjs";
 import { openSeats } from "./live-map.mjs";
+import { length } from "./units.mjs";
 import { draw, bands, qualityBand, seatColors } from "./maps.js?v=5";
 
 const key = (r) => String(r.room ?? "imax");
 const base = (v) => "#theaters/" + v.slug + "/rooms";
 const label = (r) => (r.room ? "Room " + r.room : r.format);
-const size = (r) => r.screen.join(" × ") + " m";
+const size = (r) => length(...r.screen);
 const badge = (r) =>
   `<span class="formatBadges"><span class="badge" data-format="${r.format}">${r.format}</span></span>`;
 const ordered = (v) => [...v.rooms].sort((a, b) => a.room - b.room);
@@ -53,7 +54,7 @@ function rowGuide(rows) {
    .map((x) => "row " + x.label)
    .join(", ")}. Scores are out of 100.</p>
  <div><b>Row</b><b>View</b><b>Distance</b><b>Width</b><b>Tilt</b></div>
- ${rows.map((x) => `<div class="${x.score === max ? "arBest" : ""}"><strong>${x.label}</strong><span><i style="width:${x.score}%"></i>${x.score}</span><span>${x.meters.toFixed(1)} m</span><span>${Math.round(x.span)}°</span><span>${Math.round(x.tilt)}°</span></div>`).join("")}
+ ${rows.map((x) => `<div class="${x.score === max ? "arBest" : ""}"><strong>${x.label}</strong><span><i style="width:${x.score}%"></i>${x.score}</span><span>${length(x.meters)}</span><span>${Math.round(x.span)}°</span><span>${Math.round(x.tilt)}°</span></div>`).join("")}
  <p>Estimates from each row’s center. Width is the angle across the screen. Tilt is the angle up or down to its center.</p></section>`;
 }
 export function showRooms({
@@ -85,7 +86,7 @@ export function showRooms({
   }
   const rows = guideRows(r);
   root.innerHTML = `<section class="vg ar">${crumbs}<p>${esc(v.name)}</p><h1>${heading}</h1>
- <div class="arFacts"><span><strong>${size(r)}</strong>Screen · ${r.screen.map((n) => Math.round(n * 3.281)).join(" × ")} ft</span><span><strong>${r.seats}</strong>Listed positions</span>${rows.length ? `<span><strong>${rows.length}</strong>Rows</span>` : ""}
+ <div class="arFacts"><span><strong>${size(r)}</strong>Screen</span><span><strong>${r.seats}</strong>Listed positions</span>${rows.length ? `<span><strong>${rows.length}</strong>Rows</span>` : ""}
  ${r.geometry ? "<span><strong>1.43:1</strong>IMAX 70mm capable</span><span><strong>Laser</strong>Digital IMAX</span>" : ""}</div>
  ${r.geometry ? viewer(date, dates) : ""}
  <div class="arColumns"><div>${rowGuide(rows)}</div><div>${compare(r, esc)}
@@ -277,7 +278,7 @@ function mount(el, r, { v, esc, checkShowing, inspect, showsOn, link }) {
     return `<div class="arScore"><strong>${s.id}</strong><b>${v.scores.overall}<small> / 100 · ${qualityBand(v.scores.overall).name}</small></b></div>
  <p>${open}${access}${viewReason(v)}</p>
  <dl>${[
-   ["To the screen", Math.round(v.meters * 3.281) + " ft"],
+   ["To the screen", length(v.meters)],
    ["Screen fills", Math.round(v.span) + "°"],
    ["Look up", Math.round(v.top) + "°"],
    ["Off center", off ? off + "° " + (v.side < 0 ? "left" : "right") : "None"],

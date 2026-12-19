@@ -3414,7 +3414,8 @@ button:disabled > .groupCheck {
 }
 #hideOpenCaptions:checked::before { transform: translateX(18px); }
 
-#themeModes {
+#themeModes,
+#unitModes {
   display: flex;
   background: var(--track);
   padding: 4px;
@@ -3425,14 +3426,16 @@ button:disabled > .groupCheck {
   margin-top: 14px;
   font-size: 13px;
 }
-#themeModes button {
+#themeModes button,
+#unitModes button {
   flex: 1;
   background: transparent;
   border: 0;
   color: var(--muted);
   padding: 10px 3px;
 }
-#themeModes button[aria-pressed="true"] {
+#themeModes button[aria-pressed="true"],
+#unitModes button[aria-pressed="true"] {
   background: var(--selected);
   color: var(--blue);
   box-shadow: 0 1px 5px #0002;
