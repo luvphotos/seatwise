@@ -1421,9 +1421,7 @@ const observer = new ResizeObserver((entries) => {
   }
 });
 
-let arrivals = 0;
 function renderCards(rows, streaming) {
-  if (!streaming) arrivals = 0;
   const root = $("results");
   const groups = new Map();
   for (const row of rows) {
@@ -1467,7 +1465,6 @@ function renderCards(rows, streaming) {
     for (const result of items) {
       const id = String(result.id);
       let node = existing.get(id);
-      const isNew = !node;
       existing.delete(id);
       let canvas = node?.querySelector("canvas");
       const previous = previews.get(canvas);
@@ -1482,11 +1479,6 @@ function renderCards(rows, streaming) {
         node?.remove();
         node = replacement;
         canvas = node.querySelector("canvas");
-        // A result that just arrived fades in, staggered within each batch.
-        if (isNew && streaming) {
-          node.classList.add("arrive");
-          node.style.setProperty("--i", Math.min(arrivals++, 8));
-        }
       }
       if (node !== next) section.insertBefore(node, next);
       next = node.nextElementSibling;
@@ -1773,7 +1765,6 @@ function render(streaming = false) {
     missing = [...loaded.values()].filter((m) => m.unavailable).length;
   const remaining = pool.length - loaded.size;
   const loose = visible.filter((r) => r.loose).length;
-  $("progress").toggleAttribute("data-searching", !!loading);
   $("progress").innerHTML =
     "<b>" +
     (loose
