@@ -17,7 +17,7 @@ const targets = {
 await Promise.all([
   build({
     ...targets,
-    entryPoints: ["web/main.js", "web/theme.js", "web/style.css", "web/home.css", "web/theaters.css"],
+    entryPoints: ["web/main.js", "web/theme.js", "web/style.css", "web/home.css", "web/theaters.css", "web/king.js", "web/king.css"],
     outdir: dir,
   }),
   build({
@@ -26,6 +26,7 @@ await Promise.all([
     outfile: dir + "/search-worker.mjs",
   }),
   ...[
+    "king.html",
     "ny-areas.geojson",
     "icons.svg",
     "dune-standoff.webp",

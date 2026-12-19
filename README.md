@@ -78,6 +78,18 @@ For your own deployment, set the Worker secret with `npx wrangler secret put ANT
 
 Run `npm ci` and `npm run check`, then `npm run dev` to test the Worker locally. Check the custom domain in [wrangler.jsonc](wrangler.jsonc), then deploy from your own computer with `./scripts/deploy.sh`. It runs the checks, deploys, and confirms the live site and Quick search respond. It uses `CLOUDFLARE_API_TOKEN` from the environment or `~/.seatwise-secrets`, or else your `npx wrangler login`. The Worker keeps its original Cloudflare service name so deployments update the existing site.
 
+### The owner's page
+
+`/king` shows visitors, what they look at, AI use and cost, and the automations. It opens with the Worker secret `ADMIN_PASSWORD` and stays shut until that is set:
+
+```bash
+npx wrangler secret put ADMIN_PASSWORD
+```
+
+Five wrong tries lock that visitor out for 15 minutes. Changing the password signs everyone out. [worker/king.ts](worker/king.ts) handles the lock and [worker/stats.ts](worker/stats.ts) does the counting.
+
+Every night [worker/nightly.ts](worker/nightly.ts) reads critic scores from Wikipedia, checks the big cards' pictures and trailers, and has Claude Haiku 5.5 write a short summary. A score that jumps more than 15 points waits for a second night, since anyone can edit Wikipedia. Popcornmeter isn't on Wikipedia, so it stays in [web/movies.mjs](web/movies.mjs) by hand.
+
 ## Try a search
 
 1. Choose **ZIP & radius** for a nearby search or **NY areas** to pick one or more parts of New York. Select individual NYC boroughs, use **All 5 boroughs**, or mix boroughs with places like Nassau and Suffolk. The movie menu updates when you apply your choices.
@@ -150,6 +162,7 @@ The app loads the catalog into a separate IndexedDB store on first use or upgrad
 
 ## Data and privacy
 
+- The public site counts visits, searches, theaters, formats and ticket clicks, with the visitor's state or country and whether they use a phone. It stores totals only: no names, IP addresses, exact locations, messages or visitor IDs. Each browser remembers the day it last came by and reports only whether this is its first visit that day, week or month. Claude Haiku sorts the first message of an AI request into a topic, and only the topic is kept. Totals are deleted after 400 days.
 - Both backends request US showtimes and maps from Fandango's website endpoints. They can change, and some screenings don't have a usable map. MovieSeats is independent of Fandango. Check the provider's terms before running a public service.
 - Listings are cached on the server for five minutes and seat maps for 45 seconds. The browser keeps checked maps on screen until you search or refresh. Open a map to see when it was checked. Refresh requests fresh maps in batches. Nothing is held or purchased here.
 - ZIP lookup uses Zippopotam.us. The optional location button uses OpenStreetMap's Nominatim to find a ZIP. Distances are from the ZIP center. The browser saves your filters, custom zones, display settings and bookmarked screenings locally. Reloading fetches current listings and seat maps. Expired dates roll forward to today, and only choices that still apply to the movie and theaters are restored. **Reset** clears the search filters while keeping your ZIP, movie, bookmarks and display settings.

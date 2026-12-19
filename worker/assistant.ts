@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import { DurableObject } from "cloudflare:workers";
+import { SiteStats } from "./stats";
 import { categories } from "../web/experience.mjs";
 
 export const model = "claude-sonnet-5-5";
@@ -22,7 +22,12 @@ export interface AssistantEnv {
 
 // One shared counter across all regions. Reserve before each model call so
 // concurrent requests and provider timeouts cannot overshoot the allowance.
-export class AiBudget extends DurableObject {
+export class AiBudget extends SiteStats {
+  usage() {
+    const last = this.ctx.storage.kv.get<{ day: string; dayTotal: number }>("usage");
+    const today = new Date().toISOString().slice(0, 10);
+    return { day: last?.day === today ? last.dayTotal : 0, perDay: limits.perDay };
+  }
   reserve(visitor: string) {
     const kv = this.ctx.storage.kv;
     const now = new Date().toISOString();
@@ -284,10 +289,12 @@ function incomplete({ stop_reason }: Anthropic.Message): Problem | undefined {
 // it, then the finished message, or a problem in the same shape as fail().
 // With `notes`, the input of the other tools is passed on too, because each
 // one opens with a note to the person.
+type Report = (usage: Anthropic.Usage | undefined, failed: boolean) => void;
 function relay(
   client: Anthropic,
   params: Anthropic.MessageStreamParams,
   notes: boolean,
+  report: Report,
 ) {
   // Send Claude's words as they are written rather than in one burst. The
   // browser checks the finished input.
@@ -319,6 +326,7 @@ function relay(
           }
         }
         const message = await run.finalMessage();
+        report(message.usage, !!incomplete(message));
         const { content, stop_reason } = message;
         send(incomplete(message) ?? { content, stop_reason });
       };
@@ -331,6 +339,7 @@ function relay(
           return pass();
         });
       } catch (error) {
+        if (open) report(undefined, true);
         send(problem(error));
       }
       if (open) controller.close();
@@ -346,7 +355,16 @@ function relay(
   });
 }
 
-export async function assistant(request: Request, env: AssistantEnv) {
+// Sonnet 5.5 in dollars per million tokens, which is millionths per token.
+const cost = (u: Anthropic.Usage) =>
+  u.input_tokens * 2 + u.output_tokens * 10 +
+  (u.cache_creation_input_tokens ?? 0) * 2.5 + (u.cache_read_input_tokens ?? 0) * 0.1;
+
+export async function assistant(
+  request: Request,
+  env: AssistantEnv,
+  later: (work: () => Promise<unknown>) => void = () => {},
+) {
   const key = env.ANTHROPIC_API_KEY?.trim();
   if (request.method === "GET") return Response.json({ enabled: !!key });
   if (request.method !== "POST") return fail("Method not allowed.", 405);
@@ -418,18 +436,31 @@ export async function assistant(request: Request, env: AssistantEnv) {
     messages: input.messages,
     output_config: { effort },
   };
-  if (input.stream === true) return relay(client, params, input.notes === true);
+  const stats = env.AI_BUDGET.getByName("stats");
+  const report: Report = (usage, failed) => {
+    if (usage) later(() => stats.count("ai", "cost", cost(usage)));
+    if (failed) later(() => stats.count("ai", "errors"));
+  };
+  // The first step of a chat message. Only its topic is kept, never the words.
+  if (input.messages.length === 1) {
+    later(() => stats.count("ai", "messages"));
+    const said = /<message>\n([\s\S]*)\n<\/message>$/.exec(input.messages[0].content)?.[1];
+    if (said) later(() => stats.topic(said));
+  }
+  if (input.stream === true) return relay(client, params, input.notes === true, report);
   // Pages opened before replies could stream still expect one JSON object.
   let issue: Problem | undefined;
   try {
     const message = await client.messages.create(params);
     issue = incomplete(message);
+    report(message.usage, !!issue);
     if (!issue)
       return Response.json({
         content: message.content,
         stop_reason: message.stop_reason,
       });
   } catch (error) {
+    report(undefined, true);
     issue = problem(error);
   }
   return fail(issue.detail, issue.status, issue.code);

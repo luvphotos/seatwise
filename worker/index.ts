@@ -1,9 +1,8 @@
 import { cardPath, shareResponse } from "./preview";
 import { assistant, type AssistantEnv } from "./assistant";
+import { king, ping, type KingEnv } from "./king";
 export { AiBudget } from "./assistant";
-interface Env extends AssistantEnv {
-  ASSETS: Fetcher;
-}
+interface Env extends AssistantEnv, KingEnv {}
 const error = (detail: string, status = 422) =>
   Response.json({ detail }, { status });
 const provider = "https://www.fandango.com";
@@ -153,6 +152,16 @@ async function api(url: URL, ctx: ExecutionContext) {
       return error("Not found.", 404);
   }
 }
+// The nightly critic scores, kept for a few minutes at each Cloudflare location.
+async function scores(env: Env, ctx: ExecutionContext, origin: string) {
+  const key = new Request(origin + "/__data/v1/scores");
+  const hit = await caches.default.match(key);
+  if (hit) return hit;
+  const { scores } = await env.AI_BUDGET.getByName("stats").saved();
+  const response = Response.json(scores, { headers: { "Cache-Control": "public, max-age=300" } });
+  if (Object.keys(scores).length) ctx.waitUntil(caches.default.put(key, response.clone()).catch(() => {}));
+  return response;
+}
 async function handle(request: Request, env: Env, ctx: ExecutionContext) {
   const url = new URL(request.url);
   if (
@@ -166,9 +175,14 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext) {
   // Old bookmarks and open sign-in forms should take visitors to the app.
   if (url.pathname === "/login" || url.pathname === "/logout")
     return Response.redirect(url.origin + "/", 303);
-  if (url.pathname === "/api/assistant") return assistant(request, env);
+  if (url.pathname === "/king" || url.pathname.startsWith("/king/")) return king(request, env, ctx);
+  if (url.pathname === "/api/ping") return ping(request, env);
+  // Counting must never break or slow an answer.
+  if (url.pathname === "/api/assistant")
+    return assistant(request, env, (work) => ctx.waitUntil(Promise.resolve().then(work).catch(() => {})));
   if (request.method !== "GET" && request.method !== "HEAD")
     return error("Method not allowed.", 405);
+  if (url.pathname === "/api/scores") return scores(env, ctx, url.origin);
   if (url.pathname.startsWith("/api/")) return api(url, ctx);
   if (url.pathname === cardPath || (url.pathname === "/" && (url.searchParams.has("film") || url.searchParams.has("venue"))))
     return shareResponse(request, env.ASSETS, ctx);
@@ -182,6 +196,13 @@ export default {
     } catch {
       response = error("Unable to reach the provider. Please try again.", 502);
     }
+    const route = new URL(request.url).pathname;
+    if (response.status >= 500 && /^\/api\/(place|day|map|zip|scores)$/.test(route))
+      ctx.waitUntil(
+        Promise.resolve()
+          .then(() => env.AI_BUDGET.getByName("stats").count("error", { map: "Seat map", day: "Showtimes" }[route.slice(5)] ?? "Location or scores"))
+          .catch(() => {}),
+      );
     const out = new Response(response.body, response);
     out.headers.set(
       "Cache-Control",
@@ -213,5 +234,8 @@ export default {
       "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://images.fandango.com https://lumiere-a.akamaihd.net https://www.dunemovie.com https://hungergames.movie",
     );
     return out;
+  },
+  async scheduled(_, env) {
+    await env.AI_BUDGET.getByName("stats").automate();
   },
 } satisfies ExportedHandler<Env>;

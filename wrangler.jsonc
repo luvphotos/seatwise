@@ -16,6 +16,8 @@
     "binding": "ASSETS",
     "run_worker_first": true,
   },
+  // 4 AM in New York in summer, 3 AM in winter.
+  "triggers": { "crons": ["0 8 * * *"] },
   "durable_objects": { "bindings": [{ "name": "AI_BUDGET", "class_name": "AiBudget" }] },
   "migrations": [{ "tag": "ai-v1", "new_sqlite_classes": ["AiBudget"] }],
   "observability": { "enabled": false },

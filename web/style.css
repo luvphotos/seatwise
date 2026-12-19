@@ -4010,3 +4010,5 @@ html:not([data-hosted]) .modes {
 .vgActions #shareVenue {background:#121923db;color:white;border:1px solid #ffffff54}
 .card .head [data-action="share"] { margin-left:auto; margin-right:0; flex:none }
 #modal:has(#content > .venueShare):not(:has(#big)) { width:min(500px,94vw) }
+
+.privacyNote {margin-top:14px;max-width:34ch;color:var(--muted);font-size:12px;line-height:1.45}

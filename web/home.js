@@ -2,84 +2,51 @@ import { nearestImax70 } from "./imax70.mjs";
 import { venueSlug } from "./theater-guide.mjs";
 import { discover, featured, topFormats } from "./discovery.mjs";
 import { stored, save } from "./settings.mjs";
+import { artwork, reviews, reviewed, release } from "./movies.mjs";
 
-// Wide artwork for the big cards. Movies without any use their poster.
-// `frame` names the crop and title style in home.css. Each picture keeps its
-// subject clear of the words along the bottom.
-const artwork = new Map([
-  [
-    "Avengers: Doomsday",
-    [
-      "https://lumiere-a.akamaihd.net/v1/images/g_disneymovies_avengers_doomsday_12_917b0588.jpeg",
-      "irVNGjRFZGk",
-      "figure",
-    ],
-  ],
-  [
-    "Dune: Part Three",
-    ["/dune-standoff.webp", "uJqaGLmZpGo", "standoff"],
-  ],
-  [
-    "The Hunger Games: Sunrise on the Reaping",
-    [
-      "https://hungergames.movie/assets/img/film/sotr/loading-desktop-sotr-v2.jpg",
-      "fS35YSjopjE",
-      "emblem",
-    ],
-  ],
-]);
-// Dated snapshots, never inferred from seat occupancy or age ratings. Each row
-// holds the Rotten Tomatoes page, its Tomatometer and Popcornmeter, then the
-// Metacritic page and Metascore. Check the release year on both pages: older
-// films share some of these titles.
-const reviewed = "Dec 18, 2026";
-const reviews = new Map([
-  ["Avengers: Doomsday", ["avengers_doomsday", 40, 84, "avengers-doomsday", 38]],
-  ["Dune: Part Three", ["dune_part_three", 77, 90, "dune-part-three", 67]],
-  [
-    "The Hunger Games: Sunrise on the Reaping",
-    [
-      "the_hunger_games_sunrise_on_the_reaping",
-      66,
-      94,
-      "the-hunger-games-sunrise-on-the-reaping",
-      55,
-    ],
-  ],
-  ["Club Kid", ["club_kid", 98, 97, "club-kid", 81]],
-  ["Violent Night 2", ["violent_night_2", 42, 81, "violent-night-2", 44]],
-  ["Disney's Hexed", ["hexed_2026", 69, 89, "hexed", 57]],
-  ["Focker In-Law", ["focker_in_law", 37, 86, "focker-in-law", 40]],
-  [
-    "ZERO A.D.: The Birth of Christ",
-    ["zero_ad", 43, 70, "zero-ad-the-birth-of-christ", 30],
-  ],
-  ["The Debut", ["the_debut_2026", 91, 78, "the-debut-2026", 80]],
-  ["Behemoth!", ["behemoth_2026", 79, 85, "behemoth-2026", 71]],
-  ["Ebenezer", ["ebenezer_2026", 55, 90, "ebenezer", 46]],
-]);
 const $ = (id) => document.getElementById(id);
 const plural = (n, label) => n + " " + label + (n === 1 ? "" : "s");
-const release = (name) => name.replace(/ \(2026\)$/, "");
 const poster = (movie) =>
   /^https:\/\/images\.fandango\.com\//.test(movie.poster) ? movie.poster : "";
+// Critic scores the nightly job read from Wikipedia. Those win over the typed
+// ones, which stay for the audience score and for anything it can't find.
+let nightly = {};
+const fetched = fetch("/api/scores")
+  .then((res) => (res.ok ? res.json() : {}))
+  .then((found) => (nightly = found))
+  .catch(() => {});
 function scores(movie, full = false) {
-  const data = reviews.get(release(movie.title));
-  if (!data) return "";
-  const [slug, critics, audience, page, meta] = data;
-  const link = (url, value, label, site, band = "") =>
-    `<a class="score" href="${url}" target="_blank" rel="noopener" title="${site} · ${reviewed}"${band && ` data-band="${band}"`}><b>${value}</b><span>${label}</span></a>`;
-  const rt = "https://www.rottentomatoes.com/m/" + slug;
-  return `<div class="scores">${link(rt, critics + "%", full ? "Tomatometer" : "Rotten Tomatoes", "Rotten Tomatoes")}${
-    full ? link(rt, audience + "%", "Popcornmeter", "Rotten Tomatoes") : ""
-  }${link(
+  const name = release(movie.title);
+  const typed = reviews.get(name),
+    found = nightly[name];
+  if (!typed && !found) return "";
+  const slug = typed?.[0] ?? found.rt,
+    audience = typed?.[2],
+    page = typed?.[3] ?? found.mc;
+  const pick = (key, i) =>
+    found?.[key] != null
+      ? [found[key], "from Wikipedia, " + day(found.checked)]
+      : [typed?.[i], day(reviewed)];
+  const [critics, criticsFrom] = pick("critics", 1),
+    [meta, metaFrom] = pick("meta", 4);
+  const link = (url, value, label, site, from, band = "") =>
+    `<a class="score" href="${url}" target="_blank" rel="noopener" title="${site} · ${from}"${band && ` data-band="${band}"`}><b>${value}</b><span>${label}</span></a>`;
+  const rt = slug
+    ? "https://www.rottentomatoes.com/m/" + slug
+    : "https://www.rottentomatoes.com/search?search=" + encodeURIComponent(name);
+  return `<div class="scores">${critics != null ? link(rt, critics + "%", full ? "Tomatometer" : "Rotten Tomatoes", "Rotten Tomatoes", criticsFrom) : ""}${
+    full && audience != null ? link(rt, audience + "%", "Popcornmeter", "Rotten Tomatoes", day(reviewed)) : ""
+  }${meta != null && page ? link(
     `https://www.metacritic.com/movie/${page}/`,
     meta,
     "Metacritic",
     "Metacritic",
+    metaFrom,
     meta > 60 ? "good" : meta >= 40 ? "mixed" : "low",
-  )}</div>`;
+  ) : ""}</div>`;
 }
+const day = (d) =>
+  new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 const escaped = (s) => s.replace(/["<>&]/g, "");
 const poster600 = (movie) =>
   poster(movie).replace("/ImageRenderer/300/", "/ImageRenderer/600/");
@@ -449,7 +416,11 @@ export function createHome({
     range = next;
     if (!quiet) loading();
     try {
-      const result = await load(...ranges[range]);
+      // Scores arrive first, and never hold the movies back for long.
+      const [result] = await Promise.all([
+        load(...ranges[range]),
+        Promise.race([fetched, new Promise((done) => setTimeout(done, 1500))]),
+      ]);
       if (run !== generation) return;
       const found = discover(result.shows.filter(captionAllowed));
       if (!found.movies.length)

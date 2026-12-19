@@ -1,4 +1,5 @@
 import { sharedVenue, venueQuery } from "./venue-share.mjs";
+import { startVisits, track } from "./visits.mjs";
 import { createTheaters } from "./theaters.js";
 import { createHome } from "./home.js";
 import { initSettings, openUnder } from "./settings-box.js";
@@ -958,6 +959,7 @@ function shareResults() {
       }
     };
 }
+let fromHome = false;
 async function search(refresh = false, initial = false, keepPanel = false, savedOnly = false) {
   clearTimeout(formatTimer);
   const seq = ++sequence;
@@ -1008,6 +1010,13 @@ async function search(refresh = false, initial = false, keepPanel = false, saved
       scrollTo(0, 0);
     }
     onlySaved = savedOnly;
+    // Opening Explore picks a movie by itself, so that isn't counted.
+    if (!initial || fromHome) {
+      track("movie", title($("movie").value));
+      for (const f of picks) track("format", f);
+      for (const input of all("#theaters input:checked")) track("theater", input.value);
+    }
+    fromHome = false;
     page = 1;
     hidden.clear();
     compare.clear();
@@ -1343,7 +1352,7 @@ phone.addEventListener("change", () => {
 });
 const link = (r) =>
   /^https:\/\/(tickets|www)\.fandango\.com\//.test(r.ticketUrl)
-    ? '<a class="book" target="_blank" rel="noopener noreferrer" href="' +
+    ? '<a class="book" data-film="' + esc(r.movieTitle) + '" target="_blank" rel="noopener noreferrer" href="' +
       esc(r.ticketUrl) +
       '">Tickets ' +
       icon("arrow-up-right", 15) +
@@ -2446,6 +2455,10 @@ function paintAgent(state, { running = false, stop } = {}) {
   const titles = unique(
     (results.length ? results : state.candidates).map((r) => title(r.movieTitle)),
   );
+  if (!running) {
+    for (const name of titles.slice(0, 3)) track("movie", name);
+    for (const f of p.picks ?? []) track("format", f);
+  }
   const html = hero(
     state.shows.get(results[0]?.id) ?? state.candidates[0],
     {
@@ -2831,6 +2844,7 @@ function enterSearch(saved, selection) {
     input.checked = input.value === theater;
   showSection("basic");
   syncPickers();
+  fromHome = true;
   search(false, true);
 }
 
@@ -2878,6 +2892,20 @@ if (!sharedTab && !["#explore", "#saved"].includes(location.hash)) {
   if (hosted && !sharedTab && location.hash !== "#saved" && !phone.matches &&
       !document.body.classList.contains("collapsed") &&
       stored("searchMode", "filters") === "ai") openAi();
+}
+if (hosted) {
+  startVisits(() => {
+    if (!onHome()) return aiOpen() ? "AI search" : location.hash === "#saved" ? "Saved" : "Explore";
+    if (/\/rooms(\/|$)/.test(location.hash)) return "Room";
+    if (venueLink && !location.hash) return "Theater";
+    return /^#theaters\//.test(location.hash) ? "Theater" : location.hash === "#theaters" ? "Theaters" : "Home";
+  });
+  const ticket = (e) => {
+    const film = e.target.closest?.("a[data-film]")?.dataset.film;
+    if (film) track("ticket", title(film));
+  };
+  document.addEventListener("click", ticket);
+  document.addEventListener("auxclick", (e) => e.button === 1 && ticket(e));
 }
 window.addEventListener("popstate", () => {
   if (onHome() && homepage?.navigate && /^#theaters(?:\/|$)/.test(location.hash)) return homepage.navigate();
