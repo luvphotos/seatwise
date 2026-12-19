@@ -6,6 +6,7 @@ import {
   lineup,
   titlesLike,
   describeOption,
+  ends,
   hints,
   opening,
   rowMap,
@@ -602,4 +603,27 @@ test("a version the person removed stays out until they ask for it", async () =>
   // Swapping to another movie doesn't block the first one later.
   await tools.refine({ ...both, movies: ["Dune (2026)"] });
   assert.match(await search("Avengers: Doomsday"), /Showtimes 1–2 of 2/);
+});
+
+test("asking for every time keeps showtimes where the wanted seats are gone", async () => {
+  const { tools } = setup();
+  await tools.tools.find_showtimes({ movie: "Example Movie" });
+  const ask = { showtimes: ["s1"], party: 3, zone: "center" };
+  assert.match(await tools.tools.check_seats(ask), /No suggestion fits/);
+  assert.equal(tools.brief().every, false);
+  const out = await tools.tools.check_seats({ ...ask, every_showtime: true });
+  assert.match(out, /Nothing fits these seating rules\. Closest open seats:\n {2}s1\.1: /);
+  assert.equal(tools.brief().every, true);
+  assert.equal(tools.option("s1.1").group.group.length, 3);
+});
+
+test("listings say when a movie ends and what area was searched", async () => {
+  const late = { time: "21:45", displayTime: "9:45 PM", runtime: "2h 40m" };
+  assert.equal(ends(show(1, late)), "ends about 12:45 AM");
+  assert.equal(ends(show(1, { ...late, runtime: "45m" })), "ends about 10:50 PM");
+  assert.equal(ends(show(1, { runtime: "" })), "");
+  const { tools } = setup([show(1, late)]);
+  const out = await tools.tools.find_showtimes({ movie: "Example Movie" });
+  assert.match(out, /9:45 PM · ends about 12:45 AM/);
+  assert.match(out, /covers only Manhattan/);
 });

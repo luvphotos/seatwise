@@ -120,6 +120,16 @@ const chats = [
     (t) => [...found(t), every(t, (m) => m.time >= "12:00", "picked a morning show"), every(t, (m) => has(m, "Dolby"), "picked a non-Dolby show"), every(t, (m) => [0, 6].includes(new Date(m.date + "T12:00").getDay()), "not a weekend")]]]],
   ["Impossible mix", [["5 seats together with recliners, preferably infinity vision, till the 31st at an amc",
     (t) => [...found(t), every(t, (m) => /^AMC/.test(m.name), "not an AMC"), !t.matches.some((m) => has(m, "Infinity Vision")) && "didn't switch to a movie in Infinity Vision", t.brief?.party !== 5 && "wrong group size"]]]],
+  ["Huntington", [
+    ["can you find me a boly cinem tahtre two seats center next weekened from fridayno statne island no stonybrook",
+      (t) => [...found(t), every(t, (m) => has(m, "Dolby"), "picked a non-Dolby show"), every(t, (m) => !/Staten|Stony/.test(m.name), "kept a place that was ruled out")]],
+    ["if its in mnahtten can you amke the movie end time prefranabbly before 1am if its in longisland time doesn tmatter just not ealry morning",
+      (t) => [...found(t), /(?:no|any|isn.t|aren.t|none)[^.]{0,30}long island/i.test(t.reply) && "said Long Island has none", /don.t have[^.]*end/i.test(t.reply) && "said end times are missing", !t.board.some((r) => /Huntington/.test(r.name)) && "missed Huntington"]],
+    ["there are some in long island huntitntogn square",
+      (t) => [...found(t), !t.board.some((r) => /Huntington/.test(r.name)) && "missed Huntington", !t.board.some((r) => !/Huntington/.test(r.name)) && "dropped the other theaters"]],
+    ["show me all the times now with thutntngigotjn",
+      (t) => [!t.brief?.every && "didn't ask for every time", t.board.filter((r) => /Huntington/.test(r.name)).length < 3 && "hid Huntington times", /left (?:those|them|these) (?:off|out)/.test(t.reply) && "said it left times out"]],
+  ], { zip: "11375", radius: "15", movie: "Avengers: Doomsday (2026)" }],
   ["Lookup question", [["is dune in imax near me tomorrow?", (t) => [!t.calls.includes("find_showtimes") && "answered without looking", !t.reply && "no reply"]]]],
 ];
 
@@ -157,11 +167,12 @@ function pretend(messages) {
 }
 
 const results = [];
-async function play(model, [name, turns], round) {
+async function play(model, [name, turns, start], round) {
+  let board;
   const agent = createAgent({
-    seed: () => structuredClone(seed),
+    seed: () => structuredClone({ ...seed, ...start }),
     source: () => ({ shows: [], key: "", time: 0, maps: new Map(), rows: [], stats: {} }),
-    brand, today, listingQuery, paint() {}, inspect() {},
+    brand, today, listingQuery, paint: (state) => (board = state), inspect() {},
     auditoriums: { ready: Promise.resolve(), apply() {} },
   });
   const history = [];
@@ -176,8 +187,12 @@ async function play(model, [name, turns], round) {
         api: (_, body) => ask(model, body.messages, run),
       });
       if (turn.matches.length) displayed = turn.matches.map((m) => m.id);
-      Object.assign(run, { reply: turn.reply, searched: turn.searched, brief: agent.brief(), matches: turn.matches });
-      run.problems = [...check(run), turn.exhausted && "ran out of steps"].filter(Boolean);
+      // The app then checks everything else the filters cover.
+      if (turn.searched) await agent.rest(new AbortController().signal);
+      turn.board = board?.results ?? [];
+      turn.brief = agent.brief();
+      Object.assign(run, { progress: agent.progress(), reply: turn.reply, searched: turn.searched, brief: agent.brief(), matches: turn.matches });
+      run.problems = [...check({ ...run, board: turn.board }), turn.exhausted && "ran out of steps"].filter(Boolean);
       history.push({ role: "user", text }, { role: "assistant", text: (turn.reply || "").slice(0, 500) });
     } catch (e) {
       run.problems = ["error: " + String(e.message).slice(0, 200)];
@@ -201,6 +216,7 @@ for (const [name, turns] of chats)
       for (const r of results.filter((r) => r.model === m && r.name === name && r.text === text)) {
         console.log(`  ${r.problems.length ? "✖" : "✔"} ${m} #${r.round} · model ${r.seconds.toFixed(1)}s · $${r.cost.toFixed(4)} · ${r.calls.join(", ") || "no tools"}${r.problems.length ? " · " + r.problems.join("; ") : ""}`);
         console.log("      " + String(r.reply ?? "").replace(/\s+/g, " ").slice(0, 420));
+        if (r.progress?.total) console.log("      Board: " + JSON.stringify(r.progress) + " " + JSON.stringify(r.brief));
       }
   }
 console.log("\nTotals");

@@ -78,12 +78,14 @@ export function createAgent({
       busy: !!running,
       checked: session?.maps.size ?? 0,
       total: session?.candidates.length ?? 0,
-      count: session?.results.length ?? 0,
+      count: session?.results.filter((r) => !r.loose).length ?? 0,
+      // Showtimes kept only because the person asked to see every one.
+      others: session?.results.filter((r) => r.loose).length ?? 0,
       unverified: session?.missing ?? 0,
     };
   }
   function report() {
-    const { checked, total, count, unverified } = stats();
+    const { checked, total, count, others, unverified } = stats();
     return {
       text:
         session.description +
@@ -98,6 +100,7 @@ export function createAgent({
         ". " +
         count +
         (count === 1 ? " match." : " matches.") +
+        (others ? " " + others + " more with other seats." : "") +
         (unverified ? " Couldn’t verify " + unverified + " maps." : ""),
     };
   }

@@ -64,3 +64,10 @@ test("the first maps cover different days and theaters", () => {
   const order = spread([s("a", "X", "07:00"), s("a", "X", "18:30"), s("a", "Y", "09:00"), s("b", "X", "20:00")]);
   assert.deepEqual(order.map((x) => x.time), ["18:30", "09:00", "20:00", "07:00"]);
 });
+
+test("separate lookups for each place are shown together", () => {
+  const find = { movies: ["A"], start: "2026-12-25", end: "2026-12-27", zip: "11375", radius: 15, earliest: "", latest: "", formats: [], theaters: [], avoid: [] };
+  const areas = (...finds) => combine(finds.map((areas) => ({ ...find, areas }))).areas;
+  assert.deepEqual(areas(["Manhattan"], ["Nassau", "Suffolk"]), ["Manhattan", "Nassau", "Suffolk"]);
+  assert.deepEqual(areas([], ["Suffolk"]), ["Suffolk"]);
+});

@@ -195,12 +195,13 @@ export function openChat({
     for (const b of buttons) b.hidden = true;
     note.lastElementChild.onclick = () => own.abort();
     const tell = (done) => {
-      const { checked, total, count } = progress();
+      const { checked, total, count, others } = progress();
       label.textContent =
         (done ? "Checked all " + total : "Checking the rest: " + checked + " of " + total) +
         " showtimes · " +
         count +
-        (count === 1 ? " match" : " matches");
+        (count === 1 ? " match" : " matches") +
+        (others ? " · " + others + " with other seats" : "");
     };
     tell();
     // Read out the result, not every step.

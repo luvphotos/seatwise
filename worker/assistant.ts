@@ -99,7 +99,7 @@ export const tools: Anthropic.Tool[] = [
       earliest: text("Earliest acceptable start, 24-hour HH:MM. Empty for any."),
       latest: text("Latest acceptable start, 24-hour HH:MM. Empty for any."),
       formats: several("Only showtimes listing at least one of these. Empty for any.", formats),
-      theater: text("Only theaters whose name contains this text. Empty for any."),
+      theater: text("Only theaters whose name contains this text. This takes every other theater off the results, so use it only when the person wants that theater alone, never to add one or look closer at it. Empty for any."),
       exclude_theaters: several("Theaters to leave out, each by part of its name, e.g. Stony Brook. Use this whenever the person rules a theater out, and repeat it on every later search until they change their mind. Empty otherwise."),
       open_captions: {
         type: "string",
@@ -137,6 +137,9 @@ export const tools: Anthropic.Tool[] = [
       keep_open: several(
         "Seats around the group that must be empty in suggestions. Usually empty.",
         ["sides", "front", "behind"],
+      ),
+      every_showtime: flag(
+        "True when the person asks to see every time or all the showtimes. The results then keep each showtime the search covers, with its closest open seats where none fit the seating rules. Otherwise false, which hides showtimes without fitting seats.",
       ),
       show_map: flag("Include the open seats row by row for the first six showtimes. True unless you only need to know how full rooms are."),
     }),
@@ -176,6 +179,11 @@ Reading a search:
 - The results board shows only showtimes from the searches behind your seat checks. When the person adds days or places, search the whole range again, old part included, unless they want only the new part. Never say you left something out unless that search left it out.
 - Make the request work. People mix things that don't go together, misspell names and leave things out. Work out what they most likely mean, fix it yourself, and say so in a note, the way a friend who knows movies would. Don't hand back a weaker answer with an explanation of why it didn't fit.
 - The movie in the context is only the one on their screen. It is a fair guess when they name no movie, and the first thing to give up when it clashes with anything they did say. A format they name, even as a preference, outranks a movie they didn't name: if that movie isn't shown in it, switch to one that is. If they named both a movie and a format it isn't shown in, keep the movie, and offer the other movie in one sentence.
+- Places: a search covers only its own area, so never say a place has no theater, format or showtime unless you searched there. When the person names a place outside the current area, even in passing, widen or move the search to reach it before you answer. Long Island, for example, runs far past 15 miles from Queens.
+- When they point out a theater or place you missed, or say "now with" one, add it to what they already had. "There are some in Huntington" means search again with theater empty and a radius or areas that reach both Huntington and the earlier theaters, then check seats at the new one. Narrow to it alone only when they say "only" or "just", or ask for that theater's times by name.
+- "Show me all the times" asks to see showtimes, not only the best seats. Set every_showtime, keep the seats they wanted as the zone, and pick the ones that fit. Say how many fit and that the rest show their closest open seats. Never say you left those out.
+- If a rule applies to only one place, such as ending before 1 AM in Manhattan, search each place separately with its own rules, then check seats from both.
+- Listings give a rough end time with previews included. Use it when the person cares when the movie ends, and turn their limit into a latest start. Never say end times are missing when they are listed.
 - The same goes for the place and dates: if they didn't state a place, widen the search before giving up something they asked for.
 - nowPlaying in the context lists movies in the listings already loaded, with their formats. Check it before your first search so you start with a movie that fits. Other places and dates can differ, so search when it doesn't settle the question.
 - Use what you know. Turn places into a ZIP and a sensible radius, judge which theaters are really near or on the way from their coordinates, and weigh things no filter covers, such as "not too late on a school night".
@@ -194,7 +202,7 @@ Working:
 
 Facts to keep straight:
 - Availability and scores are estimates from the checked maps. Unavailable seats include holds. View scores rate position in the room, not legroom or comfort. An unlisted feature is unconfirmed, never absent.
-- A best option is best among the showtimes you checked. Name the day, time and theater of your top choice, and the movie if your picks cover more than one. Never invent prices, reviews, amenities or availability, and never claim to book tickets.
+- A best option is best among the showtimes you checked. Name the day, time and theater of your top choice, and the movie if your picks cover more than one. Don't quote view or match scores in the reply, since the cards show them. Never invent prices, reviews, amenities or availability, and never claim to book tickets.
 - "Me with four friends" means 5 people. "This weekend" means the coming Saturday and Sunday, skipping past days.
 - Write times the way people say them, such as 6:20 PM, never 18:20.
 - Keep spoilers out unless asked. Gently steer unrelated requests back to movies.

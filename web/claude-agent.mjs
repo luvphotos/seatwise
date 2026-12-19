@@ -2,8 +2,8 @@
 // the key, instructions and tool list; the browser runs each tool against the
 // listings and seat maps it already loads, then sends the results back.
 import { draftNote, draftReply } from "./reply-stream.mjs";
-import { combine, spread } from "./ai-filters.mjs";
-import { plan, investigator } from "./seat-agent.mjs";
+import { clock, combine, spread } from "./ai-filters.mjs";
+import { everyShowtime, plan, investigator } from "./seat-agent.mjs";
 import { attributes } from "./experience.mjs";
 import { hasOpenCaptions } from "./listings.mjs";
 import { roomScore } from "./ranking.mjs?v=5";
@@ -184,6 +184,16 @@ export function when(show) {
     day: "numeric",
   });
   return day + ", " + show.displayTime;
+}
+
+// Claude can't know how long a film runs. Allow 20 minutes for previews.
+export function ends(show) {
+  const [, h = 0, m = 0] = /^(?:(\d+)h)? ?(?:(\d+)m)?$/.exec(show.runtime ?? "") ?? [];
+  const length = h * 60 + +m;
+  if (!length) return "";
+  const [hour, minute] = show.time.split(":").map(Number);
+  const end = (hour * 60 + minute + length + 20) % 1440;
+  return "ends about " + clock(String(Math.floor(end / 60)).padStart(2, "0") + ":" + String(end % 60).padStart(2, "0"));
 }
 
 // Formats, certifications and seating type, as the experience picker sees them.
@@ -688,6 +698,7 @@ export function createTools({
         venue.get(s.name),
         film.size === 1 && movie ? "" : film.get(s.movieTitle),
         when(s),
+        ends(s),
         features(s),
         captions !== "hide" && hasOpenCaptions(s) ? "Open captions" : "",
       ]
@@ -699,6 +710,7 @@ export function createTools({
       scope,
       "Showtimes " + (offset + 1) + "–" + next + " of " + found.length + "." +
         (long ? " Each page is spread across the dates and theaters." : ""),
+      "This covers only " + where + ". Theaters outside it were not searched.",
       ...(film.size === 1 && movie ? [] : ["Movies:", ...[...film].map(([t, k]) => k + " · " + t)]),
       "Theaters:",
       ...theaters,
@@ -759,7 +771,8 @@ export function createTools({
           avoid: [],
           captions: draft.hideOpenCaptions === false ? "include" : "hide",
         });
-    const searched = seatFacts({ ...want, open: seats.open }, draft);
+    const every = input.every_showtime === true;
+    const searched = seatFacts({ ...want, open: seats.open, every }, draft);
     tell?.(searched);
     const rules = {
       ...seatingOnly(draft, [...titles]),
@@ -776,8 +789,9 @@ export function createTools({
         (s) => titles.has(s.movieTitle) && !picked.has(s.id) && inScope(s),
       ),
     ];
+    const strict = investigator(rules, scope, brand);
     const engine = {
-      ...investigator(rules, scope, brand),
+      ...(every ? everyShowtime(strict, rules, scope, brand) : strict),
       // A new lookup replaces what the board covers. Without one, Claude is
       // only looking closer at what's already there.
       searched: lookups.length > 0,
@@ -794,6 +808,7 @@ export function createTools({
           several ? show.movieTitle : "",
           show.name,
           when(show),
+          ends(show),
           features(show),
         ]
           .filter(Boolean)
@@ -821,6 +836,7 @@ export function createTools({
         ];
         const groups = result?.groups?.slice(0, 3) ?? [];
         if (!groups.length) lines.push("  No suggestion fits these seating rules.");
+        else if (result.loose) lines.push("  Nothing fits these seating rules. Closest open seats:");
         for (const g of groups)
           lines.push("  " + register(show, g) + ": " + describeOption(map, g));
         if (input.show_map !== false && i < maxMaps)
@@ -888,11 +904,9 @@ export function createTools({
       movie: movies[0],
       hideOpenCaptions: want.captions === "hide",
     };
-    const engine = investigator(
-      { ...seatingOnly(base, movies), hideOpenCaptions: false },
-      found,
-      brand,
-    );
+    const rules = { ...seatingOnly(base, movies), hideOpenCaptions: false };
+    const strict = investigator(rules, found, brand);
+    const engine = want.every ? everyShowtime(strict, rules, found, brand) : strict;
     pool = new Map(found.map((s) => [s.id, s]));
     if (want.movies.length)
       for (const m of brief?.movies ?? [])

@@ -283,6 +283,26 @@ export function splits(map, parts, p) {
     ? [whole, ...found.slice(0, 2)]
     : [found[0], whole, ...found.slice(1, 2)];
 }
+// “Show me all the times” keeps every showtime on the board. Where nothing
+// fits the seating rules, show the closest open seats, marked `loose`.
+export function everyShowtime(engine, rules, catalog, brand) {
+  const anywhere = { ...rules, blocks: "", zone: "anywhere" };
+  const simple = { ...anywhere, skip: 0, sides: false, front: false, behind: false };
+  const wider = [anywhere, simple, ...(rules.party > 1 ? [{ ...simple, layouts: ["separate"] }] : [])]
+    .map((p) => investigator(p, catalog, brand));
+  return {
+    ...engine,
+    evaluate(show, map) {
+      const exact = engine.evaluate(show, map);
+      if (exact) return exact;
+      for (const { evaluate } of wider) {
+        const found = evaluate(show, map);
+        if (found) return { ...found, loose: true };
+      }
+    },
+    compare: (a, b) => Number(!!a.loose) - Number(!!b.loose) || engine.compare(a, b),
+  };
+}
 export function investigator(draft, catalog, brand) {
   const p = validateListing(draft, catalog, brand);
   const geo = boundaries(p.bounds),

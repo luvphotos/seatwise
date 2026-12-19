@@ -3,7 +3,7 @@ import { span } from "./chat-steps.mjs";
 // What Claude searched for, kept as one plain object the person can read and
 // change: movies, start, end, zip, radius, areas, earliest, latest, formats,
 // theaters, avoid (theaters left out) and captions say which showtimes; party, zone, layouts, blocks,
-// skip, access and open say which seats.
+// skip, access and open say which seats. every keeps showtimes where none fit.
 const zones = {
   center: "Center",
   nearby: "Near center",
@@ -94,6 +94,8 @@ export function chips(f, today) {
     put("open", "more", "maximize-2", "Empty seats " + f.open.map((k) => sides[k]).join(", "), {
       open: [],
     });
+  if (f.every)
+    put("every", "more", "clock-3", "Every showtime", { every: false });
   if (!f.access)
     put("access", "more", "info", "Accessible seats allowed", { access: true });
   return list;
@@ -141,6 +143,8 @@ export function combine(finds) {
   return {
     ...finds.at(-1),
     movies: union("movies"),
+    // A lookup per place, such as Manhattan then Suffolk, covers them all.
+    areas: union("areas").length ? union("areas") : finds.at(-1).areas,
     start: all("start").sort()[0],
     end: all("end").sort().at(-1),
     earliest: all("earliest").every(Boolean) ? all("earliest").sort()[0] : "",
@@ -173,6 +177,7 @@ export function facts(f) {
     skipFrontRows: f.skip,
     keepOpen: f.open,
     avoidAccessible: f.access,
+    everyShowtime: f.every || "",
   };
   return Object.fromEntries(
     Object.entries(out).filter(([, v]) => (Array.isArray(v) ? v.length : v !== "" && v !== 0)),
@@ -181,7 +186,7 @@ export function facts(f) {
 export const factNames = {
   start: "dates", end: "dates", zip: "location", radius: "location", areas: "location",
   skip: "skipFrontRows", open: "keepOpen", access: "avoidAccessible", captions: "openCaptions",
-  avoid: "excludedTheaters",
+  avoid: "excludedTheaters", every: "everyShowtime",
 };
 
 // Check different days and theaters first, starting with the evening, instead

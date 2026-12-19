@@ -1486,7 +1486,7 @@ function card(r) {
  <div class="meta">${day(r.date)} · <b>${r.displayTime}</b><span class="distance"> · ${r.area ? esc(r.area) : r.miles + " mi"}</span></div></div>
  <button class="map" data-action="open" aria-label="View seats at ${esc(r.name)}"><canvas></canvas><span class="zoom">${icon("maximize-2", 14)}</span></button>
  <div class="tail"><div class="line"><strong>${esc(groupLabel(r))}</strong><span class="match" data-grade="${qualityBand(Math.round(r.score))?.name || ""}">${Math.round(r.score)}% match</span></div>
- ${r.split || r.pairs ? `<div class="placement">${placementName(r)}${r.split && r.closeness ? " · " + r.closeness + "% closeness" : ""}</div>` : ""}${badges(r)}<div class="meta">${roomScore(r).recliner ? "Recliners · " : ""}${Math.round(r.busy)}% unavailable</div>
+ ${r.loose ? `<div class="placement">Closest open seats</div>` : ""}${r.split || r.pairs ? `<div class="placement">${placementName(r)}${r.split && r.closeness ? " · " + r.closeness + "% closeness" : ""}</div>` : ""}${badges(r)}<div class="meta">${roomScore(r).recliner ? "Recliners · " : ""}${Math.round(r.busy)}% unavailable</div>
  <div class="actions"><button class="link" data-action="open">Seat map</button>
  ${button("compare", "Compare", "columns-2", compare.has(r.id))}${button("pin", "Pin", "pin", pins.has(r.id))}${button("hide", "Hide", "eye-off")}${link(r)}</div></div></article>`;
 }
@@ -1510,7 +1510,7 @@ function table(rows) {
     rows
       .map(
         (r) =>
-          `<tr data-id="${esc(r.id)}"><td>${priorityTag(r)}${film(r)}${esc(r.name)} · ${r.area ? esc(r.area) : r.miles + " mi"}</td><td>${day(r.date)} · ${r.displayTime}</td><td>${badges(r)}</td><td><button class="link" data-action="open">${esc(groupLabel(r))}</button>${r.split ? " · " + placementName(r) : ""}</td><td>${r.seat}</td><td>${r.room}</td><td>${Math.round(r.busy)}%</td><td data-grade="${qualityBand(Math.round(r.score))?.name || ""}">${Math.round(r.score)}%</td><td>${link(r)}</td></tr>`,
+          `<tr data-id="${esc(r.id)}"><td>${priorityTag(r)}${film(r)}${esc(r.name)} · ${r.area ? esc(r.area) : r.miles + " mi"}</td><td>${day(r.date)} · ${r.displayTime}</td><td>${badges(r)}</td><td><button class="link" data-action="open">${esc(groupLabel(r))}</button>${r.split ? " · " + placementName(r) : ""}${r.loose ? " · Closest open seats" : ""}</td><td>${r.seat}</td><td>${r.room}</td><td>${Math.round(r.busy)}%</td><td data-grade="${qualityBand(Math.round(r.score))?.name || ""}">${Math.round(r.score)}%</td><td>${link(r)}</td></tr>`,
       )
       .join("") +
     "</tbody></table>"
@@ -1711,12 +1711,18 @@ function render(streaming = false) {
   const failed = [...loaded.values()].filter((m) => m.failed).length,
     missing = [...loaded.values()].filter((m) => m.unavailable).length;
   const remaining = pool.length - loaded.size;
+  const loose = visible.filter((r) => r.loose).length;
   $("progress").innerHTML =
     "<b>" +
-    visible.length +
-    (onlySaved ? " saved" : "") +
-    " match" +
-    (visible.length === 1 ? "" : "es") +
+    (loose
+      ? visible.length +
+        (visible.length === 1 ? " showtime · " : " showtimes · ") +
+        (visible.length - loose || "none") +
+        " with the seats you asked for"
+      : visible.length +
+        (onlySaved ? " saved" : "") +
+        " match" +
+        (visible.length === 1 ? "" : "es")) +
     '</b> <span class="checked">' +
     (loading ? "Checking " : "Checked ") +
     loaded.size +
