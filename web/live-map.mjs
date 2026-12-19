@@ -128,7 +128,8 @@ export async function loadMaps(ids, refresh, signal, receive) {
           "/api/map?id=" +
             encodeURIComponent(id) +
             (refresh ? "&refresh=1" : ""),
-          { signal },
+          // One request that hangs must not hold up the rest.
+          { signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]) },
         );
         if (!response.ok) throw Error();
         map = normalizeMap(

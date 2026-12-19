@@ -2,6 +2,7 @@ import { calm } from "./reveal.mjs";
 import { change, chips, same } from "./ai-filters.mjs";
 import { areaNames } from "./areas.mjs";
 import { initPickers } from "./pickers.js";
+import { openEnd } from "./listings.mjs";
 
 const ease = "cubic-bezier(0.2, 0.8, 0.2, 1)";
 // Long enough to make two or three changes before the search runs again.
@@ -272,7 +273,14 @@ export function createTray({ icon, today, choices, run }) {
     avoid: (at) => many(at, "avoid", choices().theaters, "Theaters to leave out"),
     without: (at) => many(at, "without", choices().formats, "Formats to leave out"),
     format: (at) => many(at, "formats", choices().formats, "Formats"),
-    dates: (at) => inputs(at, "date", [["start", "From"], ["end", "To"]]),
+    dates(at) {
+      const all = filters.end === openEnd;
+      inputs(at, "date", all ? [["start", "From"]] : [["start", "From"], ["end", "To"]]);
+      pills(at, [["all", "Every date listed"]], () => filters.end === openEnd, () => {
+        edit({ end: filters.end === openEnd ? filters.start : openEnd });
+        build();
+      });
+    },
     time: (at) => inputs(at, "time", [["earliest", "Earliest"], ["latest", "Latest"]]),
     place(at) {
       const row = document.createElement("div");

@@ -7,9 +7,6 @@ import { readReply } from "./reply-stream.mjs";
 import { changedFields, factNames, facts, same, spread } from "./ai-filters.mjs";
 import { attributes } from "./experience.mjs";
 
-// A search of every date can cover thousands of seat maps. Check this many at
-// a time, and let the person ask for more.
-const maxSweep = 300;
 export function createAgent({
   seed,
   source,
@@ -157,7 +154,7 @@ export function createAgent({
       signal.throwIfAborted();
       const pending = (list ?? active.candidates)
         .filter((s) => !active.maps.has(s.id))
-        .slice(0, list ? Infinity : all ? maxSweep : 36);
+        .slice(0, list || all ? Infinity : 36);
       const shows = new Map(pending.map((s) => [s.id, s]));
       function receive(map) {
         if (controller.signal.aborted || signal.aborted) return;

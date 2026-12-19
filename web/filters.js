@@ -1,4 +1,4 @@
-import { addDays, maxDays } from "./listings.mjs";
+import { openEnd } from "./listings.mjs";
 const $ = (id) => document.getElementById(id);
 const tabs = [...document.querySelectorAll(".filterTabs button")];
 
@@ -24,7 +24,7 @@ function dateRanges() {
     today: [offset(0), offset(0)],
     tomorrow: [offset(1), offset(1)],
     weekend: [offset(Math.max(0, sunday - 1)), offset(sunday)],
-    all: [offset(0), offset(maxDays - 1)],
+    all: [offset(0), openEnd],
   };
 }
 
@@ -39,7 +39,11 @@ function displayDates(choice) {
         })
       : "";
   $("chosenDates").textContent =
-    start === end ? format(start) : format(start) + " – " + format(end);
+    start === end
+      ? format(start)
+      : end === openEnd
+        ? "Every date listed"
+        : format(start) + " – " + format(end);
   $("dates").hidden = choice !== "custom";
   const preferred = $("preferredDate");
   preferred.min = start === end ? $("start").min : start;
@@ -48,9 +52,6 @@ function displayDates(choice) {
     preferred.value = "";
 
   $("end").min = start;
-  if (start) {
-    $("end").max = addDays(start, maxDays - 1);
-  }
   for (const b of $("dateOptions").children) {
     b.classList.toggle("active", b.value === choice);
     b.setAttribute("aria-pressed", b.value === choice);
@@ -98,6 +99,11 @@ export function initFilters(customDates = false) {
     if (!choice) return;
     if (choice !== "custom") {
       [$("start").value, $("end").value] = dateRanges()[choice];
+      $("start").dispatchEvent(new Event("change"));
+    }
+    else if ($("end").value === openEnd) {
+      // Picking dates starts from one day, not from a date in 2099.
+      $("end").value = $("start").value;
       $("start").dispatchEvent(new Event("change"));
     }
     displayDates(choice);

@@ -188,18 +188,31 @@ export function listings(data, place, radius, date, type = "available") {
     }
   return [...options.values()];
 }
-// Fandango lists most movies about three weeks out and a few events up to
-// three months out.
-export const maxDays = 100;
+// The last date of a search that has no end: every date Fandango lists,
+// however far ahead a presale is.
+export const openEnd = "2099-12-31";
 export const addDays = (date, n) =>
   new Date(Date.parse(date) + n * 86400000).toISOString().slice(0, 10);
-export function dates(start, end) {
-  const a = Date.parse(start),
-    b = Date.parse(end);
-  const n = (b - a) / 86400000 + 1;
-  if (!Number.isInteger(n) || n < 1 || n > maxDays)
-    throw Error("Choose between 1 and " + maxDays + " days.");
-  return Array.from({ length: n }, (_, i) =>
+// "2026-12-19 to 2026-12-27", in words Claude and the results can use.
+export const dateRange = (start, end) =>
+  start === end
+    ? start
+    : end === openEnd
+      ? "every date listed from " + start
+      : start + " to " + end;
+// Two weeks are searched day by day. Past that, theater calendars (`listed`)
+// say which dates have showtimes, so there is no limit on how far ahead.
+const everyDay = 14;
+export const isLong = (start, end) => end > addDays(start, everyDay - 1);
+export function dates(start, end, listed) {
+  const n = (Date.parse(end) - Date.parse(start)) / 86400000 + 1;
+  if (!Number.isInteger(n) || n < 1)
+    throw Error("The last date must be on or after the first.");
+  const days = Array.from({ length: listed ? Math.min(n, everyDay) : n }, (_, i) =>
     addDays(start, i),
   );
+  if (!listed) return days;
+  return [
+    ...new Set([...days, ...listed.filter((d) => d >= start && d <= end)]),
+  ].sort();
 }

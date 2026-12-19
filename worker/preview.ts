@@ -70,7 +70,7 @@ export function previewInfo(url: URL) {
     !/^[a-zA-Z ,+0-9-]{0,55}$/.test(area)
   )
     return;
-  const dates = day === through ? a : a + " – " + b;
+  const dates = day === through ? a : through === "2099-12-31" ? "From " + a : a + " – " + b;
   const count = seats + (seats === 1 ? " seat" : " seats");
   const zone = labels.get(p.get("zone") || "") || "";
   const title = film + " · " + count;

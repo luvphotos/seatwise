@@ -31,8 +31,12 @@ test("reload preserves search dates, preferred day and strict time window", () =
     preferredDate: "",
   });
 });
+test("a search can run as far ahead as presales go", () => {
+  for (const end of ["2027-06-09", "2099-12-31"])
+    assert.equal(schedule({ ...window, end }, today).end, end);
+});
 test("invalid saved dates or times cannot block a fresh search", () => {
-  for (const end of ["2026-12-15", "not a date", "2027-02-30", "2027-06-01"]) {
+  for (const end of ["2026-12-15", "not a date", "2027-02-30"]) {
     const saved = schedule({ ...window, end }, today);
     assert.deepEqual(
       [saved.start, saved.end, saved.preferredDate],

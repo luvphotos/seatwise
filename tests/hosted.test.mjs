@@ -1,17 +1,23 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dates, formats, listings, miles, reachable } from "../web/listings.mjs";
+import { dates, formats, listings, miles, reachable, isLong, openEnd } from "../web/listings.mjs";
 import { normalizeMap, loadMaps } from "../web/live-map.mjs";
 
-test("dates cover leap days and cap long searches", () => {
+test("dates cover leap days, and a long search has no last date", () => {
   assert.deepEqual(dates("2028-02-28", "2028-03-01"), [
     "2028-02-28",
     "2028-02-29",
     "2028-03-01",
   ]);
   assert.throws(() => dates("2026-12-17", "2026-12-16"));
-  assert.throws(() => dates("2026-12-01", "2027-03-11"));
-  assert.equal(dates("2026-12-01", "2027-03-10").length, 100);
+  assert.equal(dates("2026-12-01", "2028-12-01").length, 732);
+  // Two weeks day by day, then only the dates theaters list.
+  const far = dates("2026-12-01", openEnd, ["2026-11-30", "2026-12-02", "2027-06-09", "2029-01-01"]);
+  assert.equal(far.length, 16);
+  assert.deepEqual(far.slice(-3), ["2026-12-14", "2027-06-09", "2029-01-01"]);
+  assert.equal(dates("2026-12-01", "2027-07-01", ["2027-06-09", "2029-01-01"]).at(-1), "2027-06-09");
+  assert.equal(isLong("2026-12-01", "2026-12-14"), false);
+  assert.equal(isLong("2026-12-01", "2026-12-15"), true);
 });
 test("WGS84 distance matches a degree on the equator and handles identical points", () => {
   assert.ok(

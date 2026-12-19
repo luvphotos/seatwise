@@ -91,7 +91,7 @@ export const tools: Anthropic.Tool[] = [
     input_schema: object({
       note,
       start: text("First date to search, YYYY-MM-DD. Work it out from today's date and the request."),
-      end: text("Last date to search, YYYY-MM-DD, at most 99 days after start. Same as start for one day. Most movies are listed about three weeks ahead, and some events months ahead. Long ranges load slowly, so go past two weeks only when the person asks for every date, a later date, or a movie that isn't out yet."),
+      end: text("Last date to search, YYYY-MM-DD, as far ahead as needed. Same as start for one day. Use 2099-12-31 for every date listed, with no limit. Presales can be listed many months ahead, so use it when the person asks for every date, a movie's whole run, a presale, or a movie that isn't out yet or that a shorter search didn't find. Long ranges load slowly, so otherwise stay within two weeks."),
       movie: text("Title or part of a title. Empty searches every movie."),
       zip: text("Five-digit US ZIP code at the center of the search. Use your own knowledge to turn a town, neighborhood or landmark into a ZIP. Empty when using areas, or to keep the last location."),
       radius: integer("Straight-line miles around the ZIP, which can cross water into another state: 2, 5, 10, 15, 25, 50 or 100. 0 keeps the last radius."),

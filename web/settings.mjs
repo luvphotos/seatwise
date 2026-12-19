@@ -1,4 +1,3 @@
-import { maxDays } from "./listings.mjs";
 // Saved settings are optional. A blocked or damaged storage entry shouldn't
 // prevent a fresh search.
 export function stored(key, fallback) {
@@ -34,8 +33,7 @@ export function schedule(saved, today) {
     !date(start) ||
     !date(end) ||
     start > end ||
-    end < today ||
-    Date.parse(end) - Date.parse(start) >= maxDays * 86400000
+    end < today
   )
     start = end = today;
   if (start < today) start = today;

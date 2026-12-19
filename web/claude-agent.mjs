@@ -5,7 +5,7 @@ import { draftNote, draftReply } from "./reply-stream.mjs";
 import { clock, combine, spread } from "./ai-filters.mjs";
 import { everyShowtime, plan, investigator } from "./seat-agent.mjs";
 import { attributes, experienceAllowed } from "./experience.mjs";
-import { hasOpenCaptions } from "./listings.mjs";
+import { dateRange, hasOpenCaptions } from "./listings.mjs";
 import { roomScore } from "./ranking.mjs?v=5";
 import { groupLabel, placementName, runsFor } from "./grouping.mjs";
 
@@ -388,7 +388,7 @@ export function hints(f) {
   const facts = {
     movie: f.movie,
     location: f.areas?.length ? f.areas.join(", ") : f.zip + " within " + f.radius + " mi",
-    dates: f.start === f.end ? f.start : f.start + " to " + f.end,
+    dates: dateRange(f.start, f.end),
     preferredDate: f.preferredDate,
     startTimes:
       f.earliest || f.latest
@@ -560,7 +560,7 @@ export function createTools({
       ? draft.areas.join(", ")
       : draft.zip + " within " + draft.radius + " mi";
     const dates =
-      draft.start === draft.end ? draft.start : draft.start + " to " + draft.end;
+      dateRange(draft.start, draft.end);
     base = draft;
     const early = text("movie") ? titlesLike(text("movie"), catalog.soon ?? []) : [];
     if (early.length && !titlesLike(text("movie"), catalog).length) {

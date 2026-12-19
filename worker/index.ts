@@ -42,7 +42,8 @@ async function data(
   const result = await fetch(url, {
     headers,
     redirect: "manual",
-    signal: AbortSignal.timeout(12000),
+    // Listings can be several megabytes, so they get longer than a seat map.
+    signal: AbortSignal.timeout(isMap ? 12000 : 25000),
   });
   if (!result.ok) {
     if (isMap) {
@@ -86,9 +87,17 @@ async function api(url: URL, ctx: ExecutionContext) {
         "https://api.zippopotam.us/us/" + zip,
         86400,
       );
+    // Every date one theater has showtimes, however far ahead.
+    case "/api/calendar": {
+      const id = p.get("id") ?? "";
+      if (!/^[A-Z0-9]{3,10}$/.test(id)) return error("Invalid theater.");
+      return data(ctx, url.origin, provider + "/napi/theaterCalendar/" + id, 3600);
+    }
+    case "/api/theaters":
     case "/api/day": {
       const radius = Number(p.get("radius"));
-      const date = p.get("date") ?? "";
+      const day = url.pathname === "/api/day";
+      const date = day ? (p.get("date") ?? "") : "2000-01-01";
       if (
         !/^\d{5}$/.test(zip) ||
         !Number.isInteger(radius) ||
@@ -104,14 +113,15 @@ async function api(url: URL, ctx: ExecutionContext) {
         ctx,
         url.origin,
         provider +
-          "/napi/theaterswithshowtimes?zipCode=" +
+          (day ? "/napi/theaterswithshowtimes" : "/napi/nearbyTheaters") +
+          "?zipCode=" +
           zip +
           "&radius=" +
           range +
-          "&limit=100&date=" +
-          date,
+          "&limit=500" +
+          (day ? "&date=" + date : ""),
         // Dates far ahead rarely change, and a search of every date asks for many.
-        Date.parse(date) - Date.now() > 14 * 86400000 ? 3600 : 300,
+        !day || Date.parse(date) - Date.now() > 14 * 86400000 ? 3600 : 300,
       );
     }
     case "/api/map": {
@@ -198,10 +208,10 @@ export default {
       response = error("Unable to reach the provider. Please try again.", 502);
     }
     const route = new URL(request.url).pathname;
-    if (response.status >= 500 && /^\/api\/(place|day|map|zip|scores)$/.test(route))
+    if (response.status >= 500 && /^\/api\/(place|day|map|zip|scores|theaters|calendar)$/.test(route))
       ctx.waitUntil(
         Promise.resolve()
-          .then(() => env.AI_BUDGET.getByName("stats").count("error", { map: "Seat map", day: "Showtimes" }[route.slice(5)] ?? "Location or scores"))
+          .then(() => env.AI_BUDGET.getByName("stats").count("error", { map: "Seat map", day: "Showtimes", theaters: "Showtimes", calendar: "Showtimes" }[route.slice(5)] ?? "Location or scores"))
           .catch(() => {}),
       );
     const out = new Response(response.body, response);

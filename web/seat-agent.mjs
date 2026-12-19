@@ -8,7 +8,7 @@ import {
   missing,
 } from "./experience.mjs";
 import { areaNames } from "./areas.mjs";
-import { miles, hasOpenCaptions } from "./listings.mjs";
+import { dateRange, miles, hasOpenCaptions } from "./listings.mjs";
 
 // Approximate landmark centers. Direction means geographic latitude/longitude,
 // not street numbering or walking distance.
@@ -405,7 +405,7 @@ export function investigator(draft, catalog, brand) {
     compare,
     description: [
       (p.movies ?? [p.movie]).join(", "),
-      p.start === p.end ? p.start : p.start + " – " + p.end,
+      dateRange(p.start, p.end),
       p.areas.join(", ") || p.zip,
       p.strictTime && p.earliest ? "From " + p.earliest : "",
       p.strictTime && p.latest ? "Until " + p.latest : "",

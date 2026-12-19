@@ -1,5 +1,5 @@
 import { span } from "./chat-steps.mjs";
-import { addDays, maxDays } from "./listings.mjs";
+import { dateRange } from "./listings.mjs";
 
 // What Claude searched for, kept as one plain object the person can read and
 // change: movies, start, end, zip, radius, areas, earliest, latest, formats,
@@ -112,8 +112,6 @@ export function change(f, patch) {
   if (next.party < 2) next.layouts = [];
   if (next.end < next.start)
     next["end" in patch ? "start" : "end"] = "end" in patch ? next.end : next.start;
-  const last = addDays(next.start, maxDays - 1);
-  if (next.end > last) next.end = last;
   if (next.earliest && next.latest && next.earliest > next.latest)
     next["earliest" in patch ? "latest" : "earliest"] = "";
   return next;
@@ -168,7 +166,7 @@ export function combine(finds) {
 export function facts(f) {
   const out = {
     movies: f.movies,
-    dates: f.start === f.end ? f.start : f.start + " to " + f.end,
+    dates: dateRange(f.start, f.end),
     location: f.areas.length ? f.areas : f.zip + " within " + f.radius + " mi",
     earliest: f.earliest,
     latest: f.latest,

@@ -1,3 +1,4 @@
+import { openEnd } from "./listings.mjs";
 // Plain descriptions of what Claude is doing, taken from its real tool calls.
 const date = (value, options) =>
   new Date(value + "T12:00:00").toLocaleDateString("en-US", options);
@@ -9,6 +10,8 @@ export function span(start, end, today) {
     if (start === today) return "today";
     return date(start, { weekday: "short", ...short });
   }
+  if (end === openEnd)
+    return start === today ? "all dates" : "from " + date(start, short);
   return (
     date(start, short) +
     "–" +

@@ -1,29 +1,64 @@
 import { venueRecords } from "./venue-records.mjs";
-import { dates, listings, reachable } from "./listings.mjs";
+import { dates, isLong, listings, miles, reachable } from "./listings.mjs";
 import { areaSearch } from "./area-search.mjs";
 import { areaQueries } from "./areas.mjs";
 import { formatDistances } from "./discovery.mjs";
-async function get(path) {
-  const res = await fetch("/api/" + path);
-  if (!res.ok)
-    throw Error(
-      res.status === 422
-        ? "Check the ZIP code or try another area."
-        : "Listings are unavailable right now. Try again shortly.",
-    );
-  return res.json();
+// A long search makes many requests, so one that stalls, fails or is cut off
+// gets a second try before the whole search gives up.
+async function get(path, again = true) {
+  let status;
+  try {
+    const res = await fetch("/api/" + path, {
+      signal: AbortSignal.timeout(30000),
+    });
+    status = res.status;
+    if (res.ok) return await res.json();
+  } catch {
+    status = 0;
+  }
+  if (again && status !== 422) return get(path, false);
+  throw Error(
+    status === 422
+      ? "Check the ZIP code or try another area."
+      : "Listings are unavailable right now. Try again shortly.",
+  );
 }
 // A long search takes a while, so say how far along it is.
 const counter = (total) => {
   let done = 0;
   return () => total > 14 && self.postMessage({ progress: ++done / total });
 };
+// Every date these theaters have showtimes, from Fandango's calendars.
+async function listedDates(theaters, start, end) {
+  const found = new Set();
+  const queue = theaters.values();
+  let failed = 0;
+  await Promise.all(
+    Array.from({ length: 6 }, async () => {
+      for (const { id } of queue) {
+        const calendar = () => get("calendar?id=" + encodeURIComponent(id));
+        try {
+          const { showtimeDates } = await calendar();
+          for (const date of showtimeDates ?? []) found.add(date);
+        } catch {
+          failed++;
+        }
+      }
+    }),
+  );
+  if (theaters.length && failed === theaters.length)
+    throw Error("Listings are unavailable right now. Try again shortly.");
+  return dates(start, end, [...found]);
+}
 const center = (p) => p && [p.latitude, p.longitude];
 self.onmessage = async ({ data: key }) => {
   try {
     const { zip, radius, start, end, areas, local, wide, guide } =
       Object.fromEntries(new URLSearchParams(key));
-    const days = dates(start, end);
+    const long = isLong(start, end);
+    // The optional Python server has no calendars, so it keeps its own limit.
+    if (long && local === "1") throw Error("Choose up to 14 days.");
+    const days = long ? [] : dates(start, end);
     if (areas) {
       const boundaries = fetch("/ny-areas.geojson").then((res) => {
         if (!res.ok) throw Error("Couldn’t load New York areas. Please retry.");
@@ -42,9 +77,22 @@ self.onmessage = async ({ data: key }) => {
         get,
         guide === "1",
         counter,
+        long ? (near) => listedDates(near, start, end) : null,
       );
       self.postMessage({ ...result, at: center((await hub)?.places?.[0]) });
       return;
+    }
+    if (long) {
+      const [p, { theaters }] = await Promise.all([
+        get("place?zip=" + zip),
+        get("theaters?" + new URLSearchParams({ zip, radius })),
+      ]);
+      const at = p.places?.[0];
+      if (!at) throw Error("Enter a valid US ZIP code.");
+      const near = reachable(zip, theaters).filter(
+        (t) => t.geo && miles(at.latitude, at.longitude, t.geo) <= +radius,
+      );
+      days.push(...(await listedDates(near, start, end)));
     }
     const loaded = counter(days.length);
     const queue = days.entries(),

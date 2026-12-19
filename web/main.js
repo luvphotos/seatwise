@@ -4,7 +4,7 @@ import { createTheaters } from "./theaters.js";
 import { createHome } from "./home.js";
 import { initSettings, openUnder } from "./settings-box.js";
 import { length } from "./units.mjs";
-import { hasOpenCaptions } from "./listings.mjs";
+import { hasOpenCaptions, openEnd } from "./listings.mjs";
 import { previewQuery, searchHash, sharedSearch } from "./share.mjs";
 import { initPickers, syncPickers } from "./pickers.js";
 import {
@@ -89,6 +89,8 @@ const day = (d) =>
     month: "short",
     day: "numeric",
   });
+const through = (start, end) =>
+  end === start ? "" : end === openEnd ? " onward" : " – " + day(end);
 const today = new Date().toLocaleDateString("sv-SE");
 const venueLink = !location.hash ? sharedVenue(location.search) : null;
 const settingsKey = "movieseats.search.v1";
@@ -891,7 +893,7 @@ function hero(s, { eyebrow, heading, start, end, seats }) {
     '</h1><div class="meta"><span>' +
     icon("calendar-days", 15) +
     day(start) +
-    (end !== start ? " – " + day(end) : "") +
+    through(start, end) +
     "</span><span>" +
     icon("armchair", 16) +
     esc(seats) +
@@ -938,7 +940,7 @@ function shareResults() {
     "Share search",
     `<div class="shareBox">
     <strong>${esc(title(s.movie))}</strong>
-    <div class="meta">${esc(area)} · ${day(s.start)}${s.end !== s.start ? " – " + day(s.end) : ""} · ${s.party} ${s.party === 1 ? "seat" : "seats"}</div>
+    <div class="meta">${esc(area)} · ${day(s.start)}${through(s.start, s.end)} · ${s.party} ${s.party === 1 ? "seat" : "seats"}</div>
     <p>Anyone with this link can see your search area and applied filters. Seats are checked again when they open it.</p>
     <input id="shareUrl" aria-label="Search link" readonly>
     <div class="line"><button class="primary" id="copySearch">Copy link</button>${navigator.share ? '<button id="sendSearch">Share via…</button>' : ""}</div>

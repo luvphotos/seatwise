@@ -32,8 +32,7 @@ test("removing a chip drops only that choice", () => {
 test("edits never leave an impossible search", () => {
   assert.equal(change(base, { start: "2026-12-25" }).end, "2026-12-25");
   assert.equal(change(base, { end: "2026-12-18" }).start, "2026-12-18");
-  assert.equal(change(base, { end: "2027-06-01" }).end, change(base, { end: "2027-07-01" }).end);
-  assert.equal(Date.parse(change(base, { end: "2027-06-01" }).end) - Date.parse(change(base, { end: "2027-06-01" }).start), 99 * 86400000);
+  assert.equal(change(base, { end: "2028-07-01" }).end, "2028-07-01");
   assert.equal(change(base, { latest: "11:00" }).earliest, "");
   assert.deepEqual(change({ ...base, layouts: ["gap"] }, { party: 1 }).layouts, []);
   assert.equal(change({ ...base, blocks: "1:center|1:anywhere" }, { party: 3 }).blocks, "");
