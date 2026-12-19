@@ -2045,7 +2045,7 @@ function inspect(r) {
     ${detailed(map) ? `<div class="segments viewModes" id="viewModes" aria-label="Heat map shows" role="group">${viewModes.map(([id, name]) => `<button type="button" data-view="${id}">${name}</button>`).join("")}</div>` : ""}
     <div class="map"><canvas id="big" aria-label="Seat map for ${room}"></canvas></div>
     <div class="legend" id="qualityKey">${legend}</div>
-    <div class="legend" id="mapKey"><span style="--c:${seatColors.chosen}">Your group</span><span id="availableKey" style="--c:${seatColors.available}">Available</span><span id="takenKey" class="symbolKey" style="--c:${seatColors.muted}"><canvas aria-hidden="true"></canvas>Unavailable</span><span id="fadedKey" class="symbolKey" hidden>Faded seats are taken</span><span class="symbolKey"><canvas id="wheelKey" aria-hidden="true"></canvas>Wheelchair</span><span class="symbolKey"><canvas id="companionKey" aria-hidden="true"></canvas>Companion</span></div>
+    <div class="legend" id="mapKey"><span id="groupKey" style="--c:${seatColors.chosen}">Your group</span><span id="availableKey" style="--c:${seatColors.available}">Available</span><span id="takenKey" class="symbolKey" style="--c:${seatColors.muted}"><canvas aria-hidden="true"></canvas>Unavailable</span><span id="fadedKey" class="symbolKey" hidden>Faded seats are taken</span><span class="symbolKey"><canvas id="wheelKey" aria-hidden="true"></canvas>Wheelchair</span><span class="symbolKey"><canvas id="companionKey" aria-hidden="true"></canvas>Companion</span></div>
     <div class="line rowSettings"><div><p id="peek">${hint}</p><small id="rowMetrics"></small><div id="seatStats"></div></div><label ${map.optics ? "hidden" : ""}>Ideal row<select id="idealRow" aria-label="Ideal row for this layout">${idealOptions}</select></label></div>
     <small id="profileStatus" role="status"></small>
     <div class="line booking"><select aria-label="Matching seat groups" id="group">${groupOptions(r)}</select>${link(r)}</div>
@@ -2057,7 +2057,7 @@ function inspect(r) {
   drawKey($("wheelKey"), "wheelchair");
   drawKey($("companionKey"), "companion");
   // Detailed rooms open on their heat map.
-  let hot = detailed(map),
+  let hot = detailed(map) && r.groups.length > 0,
     mode = "overall";
   const describe = (seat) => {
     if (detailed(map)) $("seatStats").innerHTML = seatStats(seat);
@@ -2088,7 +2088,7 @@ function inspect(r) {
       ? (access ? access + " · " : "") + "Unavailable"
       : access
         ? access + " · Available"
-        : r.groups.some((g) => g.group.includes(seat))
+        : !r.groups.length || r.groups.some((g) => g.group.includes(seat))
           ? "Available"
           : "Outside matching groups";
     // A detailed view is worth reading even when the seat is taken.
@@ -2107,7 +2107,10 @@ function inspect(r) {
     }
     $("breakdown").innerHTML = g
       ? `<b>Seat ${g.seat}/100</b><b>Room ${r.room}/100</b><b>Match ${Math.round(g.score)}%</b>${g.split ? `<b>${placementName(g)}${g.closeness ? " · " + g.closeness + "% closeness" : ""}</b>` : ""}`
-      : "No groups meet your minimum score with this ideal row.";
+      : map.layout.seats.some((s) => s.status === "A")
+        ? "No seats match your current preferences. You can still browse the full map."
+        : "No seats are currently marked available.";
+    $("groupKey").hidden = !g;
     $("group").disabled = !g;
     $("groupPicker").hidden = !g;
     $("qualityKey").hidden = !hot;
@@ -2152,7 +2155,7 @@ function inspect(r) {
       if (item.roomKey === map.roomKey) scoreSeats(item, ideal);
     saveRoom();
     render();
-    const updated = onHome() ? rank(r, map, preferences()) : r.agent ? r : byId(r.id);
+    const updated = onHome() ? matchShowing(r, map) : r.agent ? r : byId(r.id);
     r = updated || { ...r, groups: [] };
     $("group").innerHTML = groupOptions(r);
     $("peek").textContent = hint;
@@ -2767,7 +2770,13 @@ function enterSearch(saved, selection) {
   search(false, true);
 }
 
-async function checkShowing(show, signal) {
+function matchShowing(show, map) {
+  const settings = preferences();
+  if (settings.heated && !/heated/i.test(show.amenities)) return;
+  return rank(show, map, settings);
+}
+
+async function checkShowing(show, signal, { includeUnmatched = false } = {}) {
   let map;
   if (hosted) {
     await loadMaps([show.id], false, signal, (value) => (map = value));
@@ -2779,9 +2788,10 @@ async function checkShowing(show, signal) {
   await auditoriums.ready;
   prepare(map);
   auditoriums.apply(show, map);
-  const settings = preferences();
-  if (settings.heated && !/heated/i.test(show.amenities)) return;
-  return rank(show, map, settings);
+  const match = matchShowing(show, map);
+  // The IMAX finder needs a matching group. A theater showtime opens any valid map.
+  if (match || !includeUnmatched) return match;
+  return { ...show, map, busy: map.busy, groups: [] };
 }
 
 if (!sharedTab && !["#explore", "#saved"].includes(location.hash)) {

@@ -24,7 +24,6 @@ export function createTheaters({
   located,
   choose,
   captionAllowed,
-  party,
   checkShowing,
   inspect,
   locationName,
@@ -186,7 +185,7 @@ export function createTheaters({
       ${v.rooms.length ? '<button aria-pressed="false" data-tab="rooms">Room guide</button>' : ""}
       <button aria-pressed="false" data-tab="info">Theater info</button></div>
       <div class="vgLayout" data-tab="times"><section class="vgSchedule"><h2>Showtimes</h2>
-        ${dayBar()}<p>Select a time to check seats for ${party() === 1 ? "one person" : "your group of " + party()}.</p>
+        ${dayBar()}<p>Select a showtime to open its seat map.</p>
 
         ${
           v.films
@@ -271,18 +270,12 @@ export function createTheaters({
     if (root.querySelector(".vgTimes button:disabled")) return;
     button.closest(".vgSession").append(status);
     button.disabled = true;
-    status.textContent = "Checking " + s.displayTime + "…";
+    status.textContent = "Loading the " + s.displayTime + " seat map…";
     try {
-      const r = await checkShowing(s, signal);
+      const result = await checkShowing(s, signal, { includeUnmatched: true });
       if (!button.isConnected || signal.aborted) return;
-      if (r) {
-        status.textContent = "";
-        inspect(r);
-      } else
-        status.textContent =
-          "No matching seats for " +
-          s.displayTime +
-          " with your current preferences.";
+      status.textContent = "";
+      inspect(result);
     } catch {
       status.textContent = "Couldn’t check that seat map. Try again.";
     } finally {
