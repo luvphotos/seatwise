@@ -39,6 +39,7 @@ Never print, log or commit a token or API key. The Anthropic key is the Worker s
 
 - `npm ci` installs dependencies.
 - `npm run check` runs the type check and tests.
+- `node scripts/compare-models.mjs` runs the same chats through Sonnet and Haiku and compares mistakes, speed and cost. It needs `npm run dev` running and a key, and uses API credits (stops at $5). Add `--dry` to check it without a key.
 - `npm run dev` runs the Worker locally. Local chat uses real API credits.
 
 ## Current state
