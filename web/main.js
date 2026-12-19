@@ -1,3 +1,4 @@
+import { sharedVenue, venueQuery } from "./venue-share.mjs";
 import { createTheaters } from "./theaters.js";
 import { createHome } from "./home.js";
 import { initSettings, openUnder } from "./settings-box.js";
@@ -87,6 +88,7 @@ const day = (d) =>
     day: "numeric",
   });
 const today = new Date().toLocaleDateString("sv-SE");
+const venueLink = !location.hash ? sharedVenue(location.search) : null;
 const settingsKey = "movieseats.search.v1";
 let shared, shareError, appliedSearch;
 try {
@@ -100,6 +102,7 @@ window.addEventListener("hashchange", () => {
 });
 let savedSearch = shared ?? stored(settingsKey, {});
 const display = stored("movieseats.display.v1", {});
+const shareIcon = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12 3v12m-5-7 5-5 5 5M5 12H3v9h18v-9h-2"/></svg>';
 const button = (id, label, svg, active = false) =>
   '<button type="button" class="icon ' +
   (active ? "active" : "") +
@@ -901,7 +904,7 @@ function banner() {
   });
   $("movieInfo").firstElementChild.insertAdjacentHTML(
     "beforeend",
-    '<button id="shareSearch" aria-label="Share search" title="Share search"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M12 3v12m-5-7 5-5 5 5M5 12H3v9h18v-9h-2"/></svg><span>Share</span></button>',
+    '<button id="shareSearch" aria-label="Share search" title="Share search">' + shareIcon + '<span>Share</span></button>',
   );
   $("shareSearch").onclick = shareResults;
 }
@@ -1469,7 +1472,7 @@ const film = (r) =>
   board?.mixed ? `<div class="film">${esc(title(r.movieTitle))}</div>` : "";
 function card(r) {
   return `<article class="card" data-id="${esc(r.id)}">
- <div class="head">${priorityTag(r)}<div class="line"><h3 title="${esc(r.name)}">${esc(r.name)}</h3>${button("save", "Save this screening", "bookmark", favorites.has(r.id))}</div>${film(r)}
+ <div class="head">${priorityTag(r)}<div class="line"><h3 title="${esc(r.name)}">${esc(r.name)}</h3><button type="button" class="icon" data-action="share" title="Share showtime" aria-label="Share showtime at ${esc(r.name)} · ${esc(r.displayTime)}">${shareIcon}</button>${button("save", "Save this screening", "bookmark", favorites.has(r.id))}</div>${film(r)}
  <div class="meta">${day(r.date)} · <b>${r.displayTime}</b><span class="distance"> · ${r.area ? esc(r.area) : r.miles + " mi"}</span></div></div>
  <button class="map" data-action="open" aria-label="View seats at ${esc(r.name)}"><canvas></canvas><span class="zoom">${icon("maximize-2", 14)}</span></button>
  <div class="tail"><div class="line"><strong>${esc(groupLabel(r))}</strong><span class="match" data-grade="${qualityBand(Math.round(r.score))?.name || ""}">${Math.round(r.score)}% match</span></div>
@@ -1910,6 +1913,10 @@ $("results").onclick = (e) => {
   const id = b.closest("[data-id]").dataset.id,
     action = b.dataset.action;
   if (action === "open") return inspect(byId(id));
+  if (action === "share") {
+    const r = byId(id);
+    return shareVenue(null, r, r.date, r);
+  }
   const set = { save: favorites, compare, pin: pins, hide: hidden }[action];
   if (set.has(id)) set.delete(id);
   else set.add(id);
@@ -2010,6 +2017,58 @@ function centerMetrics(map, seat) {
     (tilt === 0 ? "level" : Math.abs(tilt) + "° " + (tilt > 0 ? "up" : "down"))
   );
 }
+function shareVenue(button, venue, date, show) {
+  const url = new URL(location.pathname, location.origin);
+  url.search = venueQuery(venue, date, show);
+  if (!sharedVenue(url.search)) {
+    if (button) button.hidden = true;
+    else modal("Share showtime", "<p>This listing is missing details needed to share it.</p>");
+    return;
+  }
+  const caption = [show && title(show.movieTitle), venue.name, day(date), show?.displayTime].filter(Boolean).join(" · ");
+  const panel = document.createElement("div");
+  panel.className = "venueShare";
+  panel.innerHTML = `<strong>${esc(caption)}</strong>
+    <input readonly aria-label="Share link">
+    <div class="line"><button type="button" class="primary">Copy link</button>
+    ${navigator.share ? '<button type="button" data-send>Share via…</button>' : ""}</div>
+    <small role="status">Availability is checked when the link opens.</small>`;
+  const input = panel.querySelector("input"), status = panel.querySelector("small");
+  input.value = url.href;
+  input.onclick = () => input.select();
+  panel.querySelector("button").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(url.href);
+      status.textContent = "Link copied. Ready to paste.";
+    } catch {
+      input.focus();
+      input.select();
+      status.textContent = "Use Copy on your device to copy the selected link.";
+    }
+  };
+  const send = panel.querySelector("[data-send]");
+  if (send) send.onclick = async () => {
+    try {
+      await navigator.share({title:caption, url:url.href});
+    } catch (error) {
+      if (error.name !== "AbortError") status.textContent = "Use Copy link instead.";
+    }
+  };
+  if (!button) {
+    modal("Share showtime", "");
+    $("content").append(panel);
+    panel.querySelector("button").focus();
+    return;
+  }
+  panel.hidden = true;
+  button.setAttribute("aria-expanded", "false");
+  button.parentElement.after(panel);
+  button.onclick = () => {
+    panel.hidden = !panel.hidden;
+    button.setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) panel.querySelector("button").focus({preventScroll:true});
+  };
+}
 function inspect(r) {
   const map = r.map;
   const room = map.room != null ? "Auditorium " + esc(map.room) : "This layout";
@@ -2037,7 +2096,8 @@ function inspect(r) {
         : "estimated score.");
   modal(
     r.name,
-    `<p class="showDetail">${day(r.date)} · ${r.displayTime} · ${esc(r.address)}</p>${badges(r)}
+    `<div class="showShareBar"><strong>${esc(title(r.movieTitle))}</strong><button type="button" class="link" id="shareShowing">Share showtime</button></div>
+    <p class="showDetail">${day(r.date)} · ${r.displayTime} · ${esc(r.address)}</p>${badges(r)}
     <div class="line mapTools"><div><b>${room}</b><small>${map.rows.length} rows · ${map.layout.seats.length} seats${map.profile ? "" : " · Layout estimate"}</small></div>
     <div class="segments" aria-label="Map colors" role="group"><button id="colors">Seat quality</button><button id="availability">Availability</button></div>
     <button class="link" id="wide" aria-pressed="false">${phone.matches ? "Zoom in" : "Expand"}</button></div>
@@ -2052,6 +2112,7 @@ function inspect(r) {
     <div class="scoreline" id="breakdown"></div><p>${esc(r.amenities)} · ${Math.round(r.busy)}% unavailable · Checked ${new Date(map.checked * 1000).toLocaleTimeString()}</p>
     <details><summary>How we scored this showing</summary>${explanation}</details>`,
   );
+  shareVenue($("shareShowing"), r, r.date, r);
   const takenKey = $("takenKey").querySelector("canvas");
   drawKey(takenKey, takenSymbol(r.movieTitle));
   drawKey($("wheelKey"), "wheelchair");
@@ -2797,18 +2858,18 @@ async function checkShowing(show, signal, { includeUnmatched = false } = {}) {
 if (!sharedTab && !["#explore", "#saved"].includes(location.hash)) {
   document.body.classList.add("browsing");
   $("home").hidden = false;
-  const inDirectory = /^#theaters(?:\/|$)/.test(location.hash);
+  const inDirectory = !!venueLink || /^#theaters(?:\/|$)/.test(location.hash);
   $(inDirectory ? "theaterLink" : "homeLink").setAttribute("aria-current", "page");
   const createPage = inDirectory ? createTheaters : createHome;
   homepage = createPage({
-    icon, esc, title, today, modal, inspect, checkShowing, groupLabel,
+    icon, esc, title, today, modal, inspect, checkShowing, groupLabel, shareVenue, venueLink,
     located: () => located, askLocation: openPlace, captionAllowed, choose: (selection) => enterSearch(false, selection),
     locationName: () => areas.length ? areaLabel(areas) : $("zip").value,
     party: () => +$("party").value,
-    load: async (start, end) => {
-      const query = listingQuery({areas, zip: $("zip").value, radius: $("radius").value, start, end});
+    load: async (start, end, venueZip) => {
+      const query = venueZip ? listingQuery({areas: [], zip: venueZip, radius: 25, start, end}) : listingQuery({areas, zip: $("zip").value, radius: $("radius").value, start, end});
       const data = hosted || areas.length ? await loadDays(query + (inDirectory ? "&guide=1" : "&wide=1")) : await (await api("shows?" + query)).json();
-      if (located) notePlace(data.place);
+      if (located && !venueZip) notePlace(data.place);
       return data;
     },
   });

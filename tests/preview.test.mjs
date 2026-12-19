@@ -79,3 +79,62 @@ test("the image endpoint returns a 1200 × 630 PNG and reflects the party size",
   };
   assert.notDeepEqual(await image(1), await image(4));
 });
+
+import {
+  venueQuery,
+  sharedVenue,
+  isSharedShowing,
+} from "../web/venue-share.mjs";
+const showing = {
+  name: "Cinema #2 & Co.",
+  address: "123 Main St, New York, NY 10023",
+  id: "v2-" + "a".repeat(64),
+  date: "2026-12-19",
+  displayTime: "8:45 PM",
+  movieTitle: "A & B (2026)",
+  ticketUrl: "https://example.org/private",
+  zip: "90210",
+};
+test("venue links keep the theater date and separate it from a single showing", () => {
+  const theater = venueQuery(showing, showing.date);
+  const q = venueQuery(showing, showing.date, showing);
+  assert.doesNotMatch(q, /90210|private|ticketUrl/);
+  assert.equal(sharedVenue(q).zip, "10023");
+  assert.equal(sharedVenue(theater).show, null);
+  assert.equal(
+    previewInfo(new URL(url.origin + "/?" + theater)).title,
+    "Cinema #2 & Co. · Showtimes",
+  );
+  const info = previewInfo(new URL(url.origin + "/?" + q));
+  assert.equal(info.title, "A & B · 8:45 PM");
+  assert.match(info.summary, /Dec 19 · 8:45 PM · Cinema #2 & Co\./);
+  assert.equal(isSharedShowing(sharedVenue(q), showing), true);
+  for (const k of [
+    "id",
+    "displayTime",
+    "name",
+    "address",
+    "movieTitle",
+    "date",
+  ])
+    assert.equal(
+      isSharedShowing(sharedVenue(q), { ...showing, [k]: "different" }),
+      false,
+    );
+});
+test("broken showtime links never match another screening", () => {
+  for (const [key, value] of [
+    ["day", "2026-02-31"],
+    ["at", "15:99 PM"],
+    ["film", "<script>"],
+    ["show", ""],
+    ["address", ""],
+  ]) {
+    const params = new URLSearchParams(
+      venueQuery(showing, showing.date, showing),
+    );
+    params.set(key, value);
+    assert.equal(sharedVenue(params), null);
+    assert.equal(previewInfo(new URL(url.origin + "/?" + params)), undefined);
+  }
+});

@@ -165,7 +165,7 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext) {
   if (request.method !== "GET" && request.method !== "HEAD")
     return error("Method not allowed.", 405);
   if (url.pathname.startsWith("/api/")) return api(url, ctx);
-  if (url.pathname === cardPath || (url.pathname === "/" && url.searchParams.has("film")))
+  if (url.pathname === cardPath || (url.pathname === "/" && (url.searchParams.has("film") || url.searchParams.has("venue"))))
     return shareResponse(request, env.ASSETS, ctx);
   return env.ASSETS.fetch(request);
 }

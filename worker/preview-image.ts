@@ -32,7 +32,8 @@ function lines(title: string) {
 
 export async function previewImage(p: Preview) {
   const frame = new Uint8Array(stride * 630);
-  const start = palette.length + (p.seats - 1) * stride * 320;
+  const strip = p.seats || (p.count === "Showtime" ? 13 : 14);
+  const start = palette.length + (strip - 1) * stride * 320;
   frame.set(atlas.subarray(start, start + 130 * stride));
   frame.set(
     atlas.subarray(start + 130 * stride, start + 320 * stride),

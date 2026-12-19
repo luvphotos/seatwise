@@ -76,9 +76,11 @@ function color(r, g, b) {
   return index;
 }
 const pixels = [Buffer.from(palette.flat())];
-for (let seats = 1; seats <= 12; seats++) {
+for (let seats = 1; seats <= 14; seats++) {
   const rgba = render(
-    artwork({ seats, count: seats + (seats === 1 ? " seat" : " seats") }),
+    artwork(seats > 12
+      ? { seats: 14, count: seats === 13 ? "Showtime" : "Theater" }
+      : { seats, count: seats + (seats === 1 ? " seat" : " seats") }),
   );
   const strip = Buffer.alloc(1201 * 320);
   for (let y = 0; y < 320; y++)
