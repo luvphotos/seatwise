@@ -1,10 +1,11 @@
+import { venueQuery, isSharedShowing } from "./venue-share.mjs";
 import { showRooms, roomLinks } from "./auditoriums.js";
-import { buildDirectory } from "./theater-guide.mjs";
+import { buildDirectory, venueSlug } from "./theater-guide.mjs";
 import { save, stored } from "./settings.mjs";
 
 const $ = (id) => document.getElementById(id);
 const count = (n, label) => n + " " + label + (n === 1 ? "" : "s");
-const profileId = () => location.hash.slice("#theaters/".length).split("/")[0];
+
 const picture = (m) => /^https:\/\/images\.fandango\.com\//.test(m.poster);
 const filters = [
   "All",
@@ -29,8 +30,14 @@ export function createTheaters({
   inspect,
   locationName,
   link,
+  shareVenue,
+  venueLink,
 }) {
   const root = $("home");
+  const profileId = () =>
+    !location.hash && venueLink
+      ? venueSlug(venueLink.venue, venueLink.address)
+      : location.hash.slice("#theaters/".length).split("/")[0];
   const saved = stored("movieseats.venues", []);
   const favorites = new Set(Array.isArray(saved) ? saved : []);
   const dates = Array.from({ length: 7 }, (_, i) =>
@@ -38,12 +45,15 @@ export function createTheaters({
   );
   let directory = [],
     data,
-    date = today,
+    date = venueLink?.day >= today ? venueLink.day : today,
+    venueZip = venueLink?.zip,
+    pending = venueLink,
     filter = "All",
     query = "",
     request = 0,
     controller,
     lastScroll = 0;
+  if (!dates.includes(date)) dates.push(date);
   const tags = (labels) =>
     `<span class="formatBadges">${labels.map((f) => `<span class="badge" data-format="${esc(f)}">${esc(f)}</span>`).join("")}</span>`;
   const favorite = (v, full = false) =>
@@ -156,7 +166,7 @@ export function createTheaters({
         <div class="vgIdentity">
           <div class="vgDistance">${icon("map-pin", 16)}${[v.area && v.miles != null ? esc(v.area) : "", distance(v)].filter(Boolean).join(" · ")}</div>
           <h1>${esc(v.name)}</h1><p>${esc(address)}</p>
-          <div class="vgActions"><a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}" target="_blank" rel="noopener noreferrer">${icon("arrow-up-right")}Directions</a>${favorite(v, true)}${v.rooms.length ? `<a class="hallLink" href="#theaters/${v.slug}/rooms">${icon("armchair", 18)}Auditoriums</a>` : ""}</div>
+          <div class="vgActions"><a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}" target="_blank" rel="noopener noreferrer">${icon("arrow-up-right")}Directions</a>${favorite(v, true)}<button type="button" id="shareVenue">Share theater</button>${v.rooms.length ? `<a class="hallLink" href="#theaters/${v.slug}/rooms">${icon("armchair", 18)}Auditoriums</a>` : ""}</div>
         </div>
       </div>
       <div class="vgTabs" role="group" aria-label="Theater details">
@@ -197,6 +207,7 @@ export function createTheaters({
       </div></div>
     </section>`;
 
+    shareVenue($("shareVenue"), v, date);
     const selected = root.querySelector("[data-day][aria-pressed=true]");
     selected.parentElement.scrollLeft =
       selected.offsetLeft - selected.parentElement.offsetLeft;
@@ -205,6 +216,8 @@ export function createTheaters({
     releaseRoom?.();
     releaseRoom = null;
     const slug = profileId();
+    if (location.hash && venueLink && location.search)
+      history.replaceState(null, "", location.pathname + location.hash);
     if (!data) return;
     if (!slug) return index();
     const v = directory.find((v) => v.slug === slug);
@@ -242,10 +255,11 @@ export function createTheaters({
     controller?.abort();
     controller = new AbortController();
     if (changeArea) {
+      pending = venueZip = null;
       query = "";
       filter = "All";
       lastScroll = 0;
-      history.replaceState(null, "", "#theaters");
+      history.replaceState(null, "", location.pathname + "#theaters");
     }
     const y = scrollY;
     const keep = !!profileId() && !!data;
@@ -254,14 +268,40 @@ export function createTheaters({
         '<div class="homeLoading" role="status">Finding theaters…</div>';
     else root.querySelector(".vgSchedule")?.setAttribute("aria-busy", "true");
     try {
-      const result = await load(date, date);
+      const result = await load(date, date, venueZip);
       if (seq !== request) return;
       data = result;
       directory = buildDirectory({
         ...data,
-        shows: data.shows.filter(captionAllowed),
+        shows: data.shows.filter(
+          (s) => captionAllowed(s) || isSharedShowing(pending, s),
+        ),
       });
       navigate();
+      const link = pending;
+      pending = null;
+      if (link?.show && root.querySelector(".vgSchedule")) {
+        const v = directory.find((t) => t.slug === profileId());
+        const show = v?.shows.find((s) => isSharedShowing(link, s));
+        const button =
+          show && root.querySelector('[data-show="' + show.id + '"]');
+        if (button) {
+          button.scrollIntoView({ block: "center" });
+          check(v, button);
+        } else {
+          const notice = document.createElement("p");
+          notice.className = "sharedNotice";
+          notice.setAttribute("role", "status");
+          notice.textContent =
+            link.film +
+            " · " +
+            link.day +
+            " · " +
+            link.at +
+            " is no longer listed. Choose another showtime below.";
+          root.querySelector(".vgSchedule").prepend(notice);
+        }
+      }
       if (keep) scrollTo(0, y);
     } catch (e) {
       if (seq !== request) return;
@@ -335,6 +375,12 @@ export function createTheaters({
     }
     if (d.day) {
       date = d.day;
+      if (venueZip && !location.hash)
+        history.replaceState(
+          null,
+          "",
+          location.pathname + "?" + venueQuery(v, date),
+        );
       return refresh(false);
     }
     if (d.movie)

@@ -3983,3 +3983,30 @@ html:not([data-hosted]) .modes {
       0 0 16px color-mix(in srgb, var(--shade) 45%, transparent);
   }
 }
+
+.showShareBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.showShareBar strong {overflow-wrap:anywhere}
+.showShareBar .link {flex:none;min-height:38px}
+.venueShare:not([hidden]) {
+  display: grid;
+  gap: 10px;
+  margin: 12px 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  max-width: 480px;
+}
+.venueShare > * { min-width: 0; overflow-wrap:anywhere }
+.venueShare input {width:100%}
+.venueShare small {color:var(--muted)}
+.venueShare button {min-height:40px}
+.vgActions #shareVenue {background:#121923db;color:white;border:1px solid #ffffff54}
+.card .head [data-action="share"] { margin-left:auto; margin-right:0; flex:none }
+#modal:has(#content > .venueShare):not(:has(#big)) { width:min(500px,94vw) }

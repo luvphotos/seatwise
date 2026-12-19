@@ -1,3 +1,4 @@
+import { sharedVenue } from "../web/venue-share.mjs";
 import { previewImage } from "./preview-image";
 
 const labels = new Map([
@@ -22,6 +23,30 @@ const date = (day: string) => {
 };
 export function previewInfo(url: URL) {
   const p = url.searchParams;
+  if (p.has("venue")) {
+    const link = sharedVenue(url.search);
+    if (!link) return;
+    const film = link.film?.replace(/\s+\(\d{4}\)$/, "") || link.venue;
+    const dates = [date(link.day), link.at].filter(Boolean).join(" · ");
+    const area = link.show ? link.venue : link.address;
+    const summary = dates + " · " + area;
+    const count = link.show ? "Showtime" : "Theater";
+    return {
+      film,
+      dates,
+      area,
+      zone: "",
+      seats: 0,
+      count,
+      summary,
+      title: film + " · " + (link.at || "Showtimes"),
+      caption:
+        summary +
+        (link.show
+          ? ". Open the seat map to check availability."
+          : ". See movies and showtimes."),
+    };
+  }
   const film = p
     .get("film")
     ?.replace(/\s+\(\d{4}\)$/, "")
@@ -89,10 +114,15 @@ export async function shareResponse(
   }
   if (!info) return assets.fetch(request);
   const html = await assets.fetch(new Request(url.origin + "/", request));
-  const image = new URL(cardPath + url.search, url.origin).href;
+  // Local Workers can omit the preview port from request.url.
+  const local = url.hostname === "localhost" && !url.port;
+  const image = local
+    ? cardPath + url.search
+    : new URL(cardPath + url.search, url.origin).href;
+  const canonical = local ? url.pathname + url.search : url.href;
   const rewrite = new HTMLRewriter();
   const properties: Record<string, string> = {
-    url: url.href,
+    url: canonical,
     title: info.title,
     description: info.caption,
     image,
@@ -108,7 +138,7 @@ export async function shareResponse(
   }
   rewrite.on('link[rel="canonical"]', {
     element(el) {
-      el.setAttribute("href", url.href);
+      el.setAttribute("href", canonical);
     },
   });
   rewrite.on('meta[name="description"]', {
