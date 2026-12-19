@@ -34,6 +34,7 @@ export function openChat({
   canLoad,
   clearAgent,
   more,
+  rest,
   top,
   inspect,
   resume,
@@ -181,12 +182,53 @@ export function openChat({
       },
     };
   }
-  function results(search, matches) {
+  // After an answer, keep going through the showtimes its filters cover. The
+  // chat stays free, and a new message takes over.
+  let sweep;
+  async function finish(box, buttons) {
+    const own = (sweep = new AbortController());
+    const note = document.createElement("div");
+    note.className = "sweep";
+    note.innerHTML = `<span role="status"></span><button type="button" class="link">Stop</button>`;
+    buttons[0].before(note);
+    const label = note.firstElementChild;
+    for (const b of buttons) b.hidden = true;
+    note.lastElementChild.onclick = () => own.abort();
+    const tell = (done) => {
+      const { checked, total, count } = progress();
+      label.textContent =
+        (done ? "Checked all " + total : "Checking the rest: " + checked + " of " + total) +
+        " showtimes · " +
+        count +
+        (count === 1 ? " match" : " matches");
+    };
+    tell();
+    // Read out the result, not every step.
+    label.setAttribute("aria-live", "off");
+    const timer = setInterval(tell, 400);
+    try {
+      const { stopped } = await rest(AbortSignal.any([signal, own.signal]));
+      if (stopped) throw Error("Stopped");
+      clearInterval(timer);
+      label.removeAttribute("aria-live");
+      tell(true);
+      note.lastElementChild.remove();
+    } catch {
+      note.remove();
+      for (const b of buttons) b.hidden = false;
+    } finally {
+      clearInterval(timer);
+      if (sweep === own) sweep = undefined;
+    }
+  }
+  function results(search, matches, all) {
     displayed = matches.map((r) => r.id);
     const box = add(section, "div", "", "chatMatches");
     const films = new Set(matches.map((r) => r.movieTitle));
-    for (const r of matches) {
+    const shown = 5;
+    for (const [i, r] of matches.entries()) {
       const b = add(box, "button", "", "chatMatch");
+      b.hidden = i >= shown;
       add(b, "strong", r.name);
       add(b, "b", Math.round(r.score) + "%").dataset.grade =
         qualityBand(Math.round(r.score))?.name || "";
@@ -218,9 +260,19 @@ export function openChat({
         }
       };
     }
+    if (matches.length > shown) {
+      const more = add(box, "button", "Show " + (matches.length - shown) + " more picks");
+      more.onclick = () => {
+        for (const b of box.querySelectorAll(".chatMatch")) b.hidden = false;
+        more.remove();
+      };
+    }
     if (search && canLoad()) {
-      add(box, "button", "Check more showtimes").onclick = () => check();
-      add(box, "button", "Check all remaining").onclick = () => check(true);
+      const some = add(box, "button", "Check more showtimes"),
+        every = add(box, "button", "Check all remaining");
+      some.onclick = () => check();
+      every.onclick = () => check(true);
+      if (all) finish(box, [some, every]);
     }
     add(
       box,
@@ -252,6 +304,7 @@ export function openChat({
   }
   $("undoChat").onclick = () => submit("Undo last change", { undo: true });
   clear.onclick = () => {
+    sweep?.abort();
     clearAgent();
     history.length = 0;
     undo = proposal = undefined;
@@ -301,6 +354,7 @@ export function openChat({
   };
   async function submit(text, direct) {
     if (!text || busy) return;
+    sweep?.abort();
     const command =
       direct ?? shortcut(text, { suggestion: proposal, undo, more: canLoad() });
     const own = new AbortController();
@@ -446,7 +500,8 @@ export function openChat({
         const btn = add(section, "button", proposal.text, "chatSuggestion");
         btn.onclick = () => submit(proposal.text, proposal);
       }
-      if (search || matches.length) results(search, matches);
+      if (search || matches.length)
+        results(search, matches, !command || !!command.want);
     } catch (err) {
       if (signal.aborted) return;
       if (newer) return section.remove();
@@ -488,6 +543,7 @@ export function openChat({
     // Keep an idle chat as it is while the manual filters are open.
     hide() {
       if (busy) return false;
+      sweep?.abort();
       settleTray();
       place = chat.scrollTop;
       panel.hidden = true;

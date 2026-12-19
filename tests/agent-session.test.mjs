@@ -200,3 +200,43 @@ test("a follow-up clears cards its search no longer covers", async (t) => {
   await agent.refine({ ...agent.brief(), avoid: [] }, new AbortController().signal);
   assert.deepEqual(ids(), [id(1), id(2)]);
 });
+
+test("the filters go on to every remaining showtime after the picks", async (t) => {
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json(raw, { headers: { "X-Checked": String(Date.now()) } }),
+  );
+  const shows = [1, 2, 3, 4, 5, 6, 7].map((n) => ({
+    ...show(n, "Example"),
+    time: n === 7 ? "07:30" : "19:00",
+  }));
+  const agent = createAgent({
+    seed: () => structuredClone(filters),
+    source: () => ({ shows, key: "k", time: Date.now(), maps: new Map(), rows: [], stats: {} }),
+    brand: () => "Other",
+    today,
+    auditoriums: { ready: Promise.resolve(), apply() {} },
+    listingQuery: () => "k",
+    paint() {},
+    inspect() {},
+  });
+  const signal = new AbortController().signal;
+  const script = [
+    ["find_showtimes", { start: today, end: today, movie: "Example", formats: [], areas: [], zip: "", radius: 0, earliest: "12:00" }],
+    ["check_seats", { party: 2, zone: "center", show_map: false, showtimes: ["s1", "s2", "s3", "s4"] }],
+    ["show_results", { picks: ["s1.1", "s2.1", "s3.1", "s4.1"], reply: "Here." }],
+  ];
+  const turn = await agent.converse({
+    text: "everything after 12 pm", history: [], displayed: [], signal,
+    api: async () => {
+      const [name, input] = script.shift();
+      return Response.json({ content: [{ type: "tool_use", id: "t" + script.length, name, input }] });
+    },
+  });
+  assert.equal(turn.matches.length, 4);
+  assert.equal(agent.canLoad(), true);
+  await agent.rest(signal);
+  const { checked, total, count } = agent.progress();
+  // The 7:30 AM showing never appears.
+  assert.deepEqual([checked, total, count], [6, 6, 6]);
+  assert.equal(agent.canLoad(), false);
+});

@@ -179,7 +179,8 @@ export function createAgent({
     } finally {
       signal.removeEventListener("abort", stop);
       clearTimeout(timer);
-      running = null;
+      // A newer search may already be running.
+      if (running === controller) running = null;
       update();
     }
     signal.throwIfAborted();
@@ -418,7 +419,7 @@ export function createAgent({
       if (
         option &&
         !chosen.has(option.id) &&
-        chosen.size < 3 &&
+        chosen.size < 24 &&
         session?.shows?.has(option.id) &&
         session.maps.get(option.id)?.layout
       )
@@ -477,6 +478,8 @@ export function createAgent({
     top: () => rows().slice(0, 3),
     more: (signal) =>
       session ? scan(signal, false) : apply([], signal, false),
+    // Everything else the current filters cover.
+    rest: (signal) => scan(signal, true),
     canLoad: () =>
       !!session && !running && session.maps.size < session.candidates.length,
     inspect: (r) => {

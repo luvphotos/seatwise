@@ -3032,6 +3032,13 @@ button:disabled > .groupCheck {
   display: grid;
   gap: 7px;
 }
+.sweep {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
 .chatMatch {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

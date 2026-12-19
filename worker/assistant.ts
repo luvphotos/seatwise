@@ -139,11 +139,11 @@ export const tools: Anthropic.Tool[] = [
   {
     name: "show_results",
     description:
-      "Finish the turn: show your reply and up to three choices as cards, best first. Call this once you have checked seats, even if nothing fits (then pass no picks). The app confirms that every seat you chose is open and together, and tells you if one isn't. Do not call it for casual conversation or a clarifying question; answer in plain text instead.",
+      "Finish the turn: show your reply and every choice worth seeing as cards, best first. Call this once you have checked seats, even if nothing fits (then pass no picks). The app confirms that every seat you chose is open and together, and tells you if one isn't. Do not call it for casual conversation or a clarifying question; answer in plain text instead.",
     strict: true,
     input_schema: object({
       picks: several(
-        "At most 3, each a different showtime. Either a suggestion ID such as s12.1, or your own seats as showtime: seats, such as s12: E7, E6. Join blocks that aren't together with +, such as s12: E7, E6 + F7. Empty if nothing fits.",
+        "Every showtime you would recommend, best first, each a different showtime, at most 24. Usually 3 to 8. When the person asks for everything or all options, include each checked showtime that truly fits. Never pad with weak seats. Either a suggestion ID such as s12.1, or your own seats as showtime: seats, such as s12: E7, E6. Join blocks that aren't together with +, such as s12: E7, E6 + F7. Empty if nothing fits.",
       ),
       reply: text("What to tell the person, plain text, at most 3 short sentences. If you changed or assumed something, start with that. Don't repeat the notes or list what you didn't check."),
     }),
@@ -176,6 +176,7 @@ Working:
 - Popular movies sell out first on opening days, evenings and weekends, and larger groups need more room. Mix busy and quiet days in your first seat check. If nothing fits, check different days and theaters before you answer or drop anything.
 - When the person says a group can split, such as 2 and 3, use blocks and search the days and places again, since showings that failed before may now work. "Top of the theater" means the back rows, up high. An area they insist on is a need for every part it covers, so never fill in with front rows. Say which part gets the better seats.
 - Choose the seats yourself. Compare the suggestions with the open rows and pick what this person would want: how central, how far back, how crowded around them, near an aisle, which side of the room. Seat numbers can run either way, so take the side from the rows, never from the numbers. Never say seats are available unless the rows or a suggestion show them.
+- After you answer, the app checks every remaining showtime from your searches with the same filters and seating rules, and adds the ones that fit to the results. So set the filters exactly to what the person asked for, such as earliest 12:00 for "after 12 PM", even when you could judge the list yourself. Never say the results are limited to your picks.
 - If nothing meets every need, say so plainly and offer the closest real option or one specific change.
 - The context also has the last cards the person saw, with option IDs so "the second one" can be resolved, and recent chat. Answer casual questions and movie talk in plain text without tools. Ask one direct question only when you can't sensibly go ahead without the answer.
 

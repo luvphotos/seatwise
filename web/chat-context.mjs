@@ -6,7 +6,7 @@ import { roomScore } from "./ranking.mjs?v=5";
 export function shortlist(rows, displayed = []) {
   const current = new Map(rows.map((r) => [r.id, r]));
   const visible = displayed.map((id) => current.get(id)).filter(Boolean);
-  const cards = (visible.length ? visible : rows).slice(0, 3);
+  const cards = visible.length ? visible.slice(0, 12) : rows.slice(0, 3);
   const sample = new Set(cards);
   const best = new Map();
   for (const r of rows) {
