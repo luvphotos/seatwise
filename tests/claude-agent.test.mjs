@@ -627,3 +627,22 @@ test("listings say when a movie ends and what area was searched", async () => {
   assert.match(out, /9:45 PM · ends about 12:45 AM/);
   assert.match(out, /covers only Manhattan/);
 });
+
+test("a movie listed before tickets go on sale is explained, not called missing", async () => {
+  const catalog = [show(1)];
+  catalog.soon = [show(2, { movieTitle: "Later Movie (2027)", date: "2027-01-16" })];
+  const { tools } = setup(catalog);
+  const out = await tools.tools.find_showtimes({ movie: "later movie" });
+  assert.match(out, /1 showtimes are listed, from 2027-01-16 to 2027-01-16, but tickets aren’t on sale yet/);
+  assert.match(await tools.tools.find_showtimes({ movie: "example" }), /Showtimes 1–1 of 1/);
+});
+
+test("a format the person rules out leaves the whole search", async () => {
+  const { tools } = setup([show(1), show(2, { format: "3D", formats: ["IMAX", "3D"] })]);
+  const out = await tools.tools.find_showtimes({ movie: "Example Movie", exclude_formats: ["3D"] });
+  assert.match(out, /Showtimes 1–1 of 1/);
+  await tools.tools.check_seats({ showtimes: ["s1"], party: 2 });
+  assert.deepEqual(tools.brief().without, ["3D"]);
+  const engine = await tools.refine(tools.brief(), new AbortController().signal);
+  assert.equal(engine.candidates.length, 1);
+});

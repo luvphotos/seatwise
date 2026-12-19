@@ -558,15 +558,25 @@ function loadDays(key) {
     const worker = new Worker(new URL("./search-worker.mjs", import.meta.url), {
       type: "module",
     });
+    let before;
     const stop = () => {
       worker.terminate();
       cancelListing = null;
+      if (before != null) $("progress").textContent = before;
     };
     cancelListing = () => {
       stop();
       reject(new DOMException("Search changed", "AbortError"));
     };
     worker.onmessage = ({ data }) => {
+      if (data.progress) {
+        const note = "Loading dates… " + Math.round(data.progress * 100) + "%";
+        $("movie").innerHTML = option(note, "");
+        syncPickers();
+        before ??= $("progress").textContent;
+        $("progress").textContent = note;
+        return;
+      }
       stop();
       if (data.error) reject(Error(data.error));
       else resolve(data);
@@ -579,9 +589,14 @@ function loadDays(key) {
   });
 }
 function populateMovies() {
-  const movies = unique(catalog.map((s) => s.movieTitle)).sort();
+  const onSale = new Set(catalog.map((s) => s.movieTitle));
+  const movies = unique(
+    [...catalog, ...(catalog.soon ?? [])].map((s) => s.movieTitle),
+  ).sort();
   $("movie").innerHTML =
-    movies.map((m) => option(title(m), m)).join("") ||
+    movies
+      .map((m) => option(title(m) + (onSale.has(m) ? "" : " (not on sale yet)"), m))
+      .join("") ||
     option("No movies nearby", "");
   return movies;
 }
@@ -604,7 +619,7 @@ async function listings(initial = false) {
           ? await loadDays(k)
           : await (await api("shows?" + k)).json();
       if (k !== key()) return;
-      catalog = data.shows;
+      catalog = Object.assign(data.shows, { soon: data.soon ?? [] });
       place = data.place;
       if (located) notePlace(place);
       listingKey = k;
@@ -959,6 +974,38 @@ function shareResults() {
       }
     };
 }
+// Showtimes Fandango lists before tickets go on sale. They have no seat maps,
+// so they are listed under the results instead of checked.
+let notOnSale = [];
+function comingSoon() {
+  const rows = board || onlySaved || busy ? [] : notOnSale;
+  $("soon").hidden = !rows.length;
+  if (!rows.length) return $("soon").replaceChildren();
+  const groups = new Map();
+  for (const s of [...rows].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))) {
+    const days = groups.get(s.date) ?? groups.set(s.date, new Map()).get(s.date);
+    (days.get(s.name) ?? days.set(s.name, []).get(s.name)).push(s);
+  }
+  $("soon").innerHTML =
+    `<details${candidates.length ? "" : " open"}><summary>Not on sale yet · ${rows.length} showtime${rows.length === 1 ? "" : "s"}</summary>` +
+    "<p>Fandango lists these times, but seats open up once tickets go on sale.</p>" +
+    [...groups]
+      .map(
+        ([date, theaters]) =>
+          `<h3>${day(date)}</h3><dl>` +
+          [...theaters]
+            .map(
+              ([name, shows]) =>
+                `<dt>${esc(name)}</dt><dd>${shows
+                  .map((s) => esc(s.displayTime + (/^(2D|Standard)$/.test(s.format) ? "" : " " + s.format)))
+                  .join(" · ")}</dd>`,
+            )
+            .join("") +
+          "</dl>",
+      )
+      .join("") +
+    "</details>";
+}
 let fromHome = false;
 async function search(refresh = false, initial = false, keepPanel = false, savedOnly = false) {
   clearTimeout(formatTimer);
@@ -1002,7 +1049,9 @@ async function search(refresh = false, initial = false, keepPanel = false, saved
 
     backup.looser = { ...prefs, crowd: Math.min(100, prefs.crowd + 15) };
     updatePriority();
-    activeShow = catalog.find((s) => s.movieTitle === $("movie").value);
+    const chosen = (s) => s.movieTitle === $("movie").value;
+    activeShow = catalog.find(chosen) ?? catalog.soon?.find(chosen);
+    notOnSale = (catalog.soon ?? []).filter(chosen);
     rememberFilters();
     appliedSearch = structuredClone(savedSearch);
     if (!keepPanel && !initial && $("phoneFilters").open) {
@@ -1518,6 +1567,8 @@ function table(rows) {
 }
 function emptySearchMessage() {
   if (backup.visible) return "Try other dates or return to your exact search.";
+  if (!candidates.length && notOnSale.length)
+    return "Its showtimes are listed below. You can look for seats once tickets go on sale.";
   if (
     prefs.zone === "custom" &&
     candidates.length &&
@@ -1782,6 +1833,8 @@ function render(streaming = false) {
     } else {
       heading = remaining
         ? "No matches yet"
+        : !candidates.length && notOnSale.length
+          ? "Tickets aren’t on sale yet"
         : backup.visible
           ? "No better seats found"
           : "No seats matched your filters";
@@ -1796,6 +1849,7 @@ function render(streaming = false) {
     for (const canvas of all("#results canvas")) observer.unobserve(canvas);
     $("results").innerHTML = rows.length ? table(rows) : empty();
   }
+  comingSoon();
   if (onlySaved) {
     const others = [...favorites].filter(
       (id) => !visible.some((r) => r.id === id),
@@ -2838,7 +2892,7 @@ function enterSearch(saved, selection) {
   $("start").value = start;
   $("end").value = end;
   syncSchedule();
-  catalog = data.shows;
+  catalog = Object.assign(data.shows, { soon: data.soon ?? [] });
   place = data.place;
   listingKey = key();
   listingTime = Date.now();

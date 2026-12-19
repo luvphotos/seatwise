@@ -91,16 +91,17 @@ export const tools: Anthropic.Tool[] = [
     input_schema: object({
       note,
       start: text("First date to search, YYYY-MM-DD. Work it out from today's date and the request."),
-      end: text("Last date to search, YYYY-MM-DD, at most 13 days after start. Same as start for one day."),
+      end: text("Last date to search, YYYY-MM-DD, at most 99 days after start. Same as start for one day. Most movies are listed about three weeks ahead, and some events months ahead. Long ranges load slowly, so go past two weeks only when the person asks for every date, a later date, or a movie that isn't out yet."),
       movie: text("Title or part of a title. Empty searches every movie."),
       zip: text("Five-digit US ZIP code at the center of the search. Use your own knowledge to turn a town, neighborhood or landmark into a ZIP. Empty when using areas, or to keep the last location."),
-      radius: integer("Miles around the ZIP: 2, 5, 10, 15, 25, 50 or 100. 0 keeps the last radius."),
+      radius: integer("Straight-line miles around the ZIP, which can cross water into another state: 2, 5, 10, 15, 25, 50 or 100. 0 keeps the last radius."),
       areas: several("New York boroughs or counties instead of a ZIP, e.g. Manhattan, Queens, Nassau, Suffolk. Empty otherwise."),
       earliest: text("Earliest acceptable start, 24-hour HH:MM. Empty for any."),
       latest: text("Latest acceptable start, 24-hour HH:MM. Empty for any."),
       formats: several("Only showtimes listing at least one of these. Empty for any.", formats),
+      exclude_formats: several("Formats to leave out, such as 3D when the person says no 3D. This also removes them from the results board, which choosing other picks does not. Repeat it on every later search until they change their mind. Empty otherwise.", formats),
       theater: text("Only theaters whose name contains this text. This takes every other theater off the results, so use it only when the person wants that theater alone, never to add one or look closer at it. Empty for any."),
-      exclude_theaters: several("Theaters to leave out, each by part of its name, e.g. Stony Brook. Use this whenever the person rules a theater out, and repeat it on every later search until they change their mind. Empty otherwise."),
+      exclude_theaters: several("Theaters to leave out, each by part of its name or its city, e.g. Stony Brook. Use this whenever the person rules a theater out, and repeat it on every later search until they change their mind. Empty otherwise."),
       open_captions: {
         type: "string",
         enum: ["setting", "include", "only"],
@@ -180,6 +181,7 @@ Reading a search:
 - Make the request work. People mix things that don't go together, misspell names and leave things out. Work out what they most likely mean, fix it yourself, and say so in a note, the way a friend who knows movies would. Don't hand back a weaker answer with an explanation of why it didn't fit.
 - The movie in the context is only the one on their screen. It is a fair guess when they name no movie, and the first thing to give up when it clashes with anything they did say. A format they name, even as a preference, outranks a movie they didn't name: if that movie isn't shown in it, switch to one that is. If they named both a movie and a format it isn't shown in, keep the movie, and offer the other movie in one sentence.
 - Places: a search covers only its own area, so never say a place has no theater, format or showtime unless you searched there. When the person names a place outside the current area, even in passing, widen or move the search to reach it before you answer. Long Island, for example, runs far past 15 miles from Queens.
+- A radius is a straight line. Check each theater's city, and leave out with exclude_theaters any that water puts out of reach. Saying you left a theater out does nothing unless it is in exclude_theaters.
 - When they point out a theater or place you missed, or say "now with" one, add it to what they already had. "There are some in Huntington" means search again with theater empty and a radius or areas that reach both Huntington and the earlier theaters, then check seats at the new one. Narrow to it alone only when they say "only" or "just", or ask for that theater's times by name.
 - "Show me all the times" asks to see showtimes, not only the best seats. Set every_showtime, keep the seats they wanted as the zone, and pick the ones that fit. Say how many fit and that the rest show their closest open seats. Never say you left those out.
 - If a rule applies to only one place, such as ending before 1 AM in Manhattan, search each place separately with its own rules, then check seats from both.

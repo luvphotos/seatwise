@@ -1,8 +1,9 @@
 import { span } from "./chat-steps.mjs";
+import { addDays, maxDays } from "./listings.mjs";
 
 // What Claude searched for, kept as one plain object the person can read and
 // change: movies, start, end, zip, radius, areas, earliest, latest, formats,
-// theaters, avoid (theaters left out) and captions say which showtimes; party, zone, layouts, blocks,
+// theaters, avoid (theaters left out), without (formats left out) and captions say which showtimes; party, zone, layouts, blocks,
 // skip, access and open say which seats. every keeps showtimes where none fit.
 const zones = {
   center: "Center",
@@ -59,6 +60,8 @@ export function chips(f, today) {
     put("format:" + t, "format", "", t, without("formats", t), { format: t });
   for (const t of f.theaters)
     put("theater:" + t, "theater", "map-pin", t, without("theaters", t));
+  for (const t of f.without ?? [])
+    put("without:" + t, "without", "eye-off", "No " + t, without("without", t));
   for (const t of f.avoid ?? [])
     put("avoid:" + t, "avoid", "eye-off", "Not " + t, without("avoid", t));
   if (f.captions !== "hide")
@@ -109,7 +112,7 @@ export function change(f, patch) {
   if (next.party < 2) next.layouts = [];
   if (next.end < next.start)
     next["end" in patch ? "start" : "end"] = "end" in patch ? next.end : next.start;
-  const last = new Date(Date.parse(next.start) + 13 * 86400000).toISOString().slice(0, 10);
+  const last = addDays(next.start, maxDays - 1);
   if (next.end > last) next.end = last;
   if (next.earliest && next.latest && next.earliest > next.latest)
     next["earliest" in patch ? "latest" : "earliest"] = "";
@@ -155,6 +158,9 @@ export function combine(finds) {
     avoid: (finds[0].avoid ?? []).filter((t) =>
       finds.every((f) => f.avoid?.includes(t)),
     ),
+    without: (finds[0].without ?? []).filter((t) =>
+      finds.every((f) => f.without?.includes(t)),
+    ),
   };
 }
 
@@ -169,6 +175,7 @@ export function facts(f) {
     formats: f.formats,
     theaters: f.theaters,
     excludedTheaters: f.avoid ?? [],
+    excludedFormats: f.without ?? [],
     openCaptions: f.captions,
     party: f.party,
     zone: f.zone === "custom" ? "painted" : f.zone,
@@ -186,7 +193,7 @@ export function facts(f) {
 export const factNames = {
   start: "dates", end: "dates", zip: "location", radius: "location", areas: "location",
   skip: "skipFrontRows", open: "keepOpen", access: "avoidAccessible", captions: "openCaptions",
-  avoid: "excludedTheaters", every: "everyShowtime",
+  avoid: "excludedTheaters", every: "everyShowtime", without: "excludedFormats",
 };
 
 // Check different days and theaters first, starting with the evening, instead

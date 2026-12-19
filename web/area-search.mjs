@@ -9,11 +9,14 @@ export async function areaSearch(
   boundaries,
   get,
   guide = false,
+  counter = () => () => {},
 ) {
   const queries = areaQueries(names);
   const jobs = days.flatMap((date) => queries.map((q) => ({ ...q, date })));
+  const loaded = counter(jobs.length);
   const queue = jobs.entries(),
     results = [],
+    soon = [],
     venues = [];
   const locate = boundaries.then((data) => locateArea(names, data));
   async function load() {
@@ -39,15 +42,19 @@ export async function areaSearch(
         }
         if (guide) venues[i] = venueRecords(theaters);
         results[i] = listings({ theaters }, null, null, date);
+        soon[i] = listings({ theaters }, null, null, date, "restricted");
       }
+      loaded();
     }
   }
-  await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, load));
-  const shows = new Map();
-  for (const rows of results) for (const row of rows) shows.set(row.id, row);
+  await Promise.all(Array.from({ length: Math.min(6, jobs.length) }, load));
+  const once = (lists) => [
+    ...new Map(lists.flat().map((row) => [row.id, row])).values(),
+  ];
   return {
     place: areaLabel(names),
-    shows: [...shows.values()],
+    shows: once(results),
+    soon: once(soon),
     ...(guide ? { venues: venues.flat() } : {}),
   };
 }

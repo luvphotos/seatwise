@@ -4,7 +4,7 @@
 import { draftNote, draftReply } from "./reply-stream.mjs";
 import { clock, combine, spread } from "./ai-filters.mjs";
 import { everyShowtime, plan, investigator } from "./seat-agent.mjs";
-import { attributes } from "./experience.mjs";
+import { attributes, experienceAllowed } from "./experience.mjs";
 import { hasOpenCaptions } from "./listings.mjs";
 import { roomScore } from "./ranking.mjs?v=5";
 import { groupLabel, placementName, runsFor } from "./grouping.mjs";
@@ -471,17 +471,18 @@ export function createTools({
   }
 
   // Named tests, so an empty result can say which requirement ruled it out.
-  function testsFor({ theaters, avoid = [], earliest, latest, formats, captions }) {
+  function testsFor({ theaters, avoid = [], earliest, latest, formats, without = [], captions }) {
     const names = theaters.map(normalize);
     const out = avoid.map(normalize).filter(Boolean);
     return {
       theater: (s) =>
         !names.length || names.some((n) => normalize(s.name).includes(n)),
       "the theaters left out": (s) =>
-        !out.some((n) => normalize(s.name).includes(n)),
+        !out.some((n) => normalize(s.name + " " + (s.address ?? "")).includes(n)),
       "start time": (s) =>
         (!earliest || s.time >= earliest) && (!latest || s.time <= latest),
       format: (s) => !formats.length || formats.some((f) => attributes(s).has(f)),
+      "the formats left out": (s) => experienceAllowed(s, without),
       captions: (s) =>
         captions === "include" || hasOpenCaptions(s) === (captions === "only"),
     };
@@ -561,6 +562,24 @@ export function createTools({
     const dates =
       draft.start === draft.end ? draft.start : draft.start + " to " + draft.end;
     base = draft;
+    const early = text("movie") ? titlesLike(text("movie"), catalog.soon ?? []) : [];
+    if (early.length && !titlesLike(text("movie"), catalog).length) {
+      const rows = catalog.soon.filter((s) => early.includes(s.movieTitle));
+      const days = [...new Set(rows.map((s) => s.date))].sort();
+      return [
+        early.join(" + ") + " · " + where + " · " + dates,
+        rows.length + " showtimes are listed, from " + days[0] + " to " + days.at(-1) +
+          ", but tickets aren’t on sale yet. There are no seat maps to check, so tell the person that and answer without picks.",
+        "Theaters: " + [...new Set(rows.map((s) => s.name))].join(", "),
+        "Formats: " + [...new Set(rows.flatMap((s) => [...attributes(s)]))].join(", "),
+        "First showtimes: " +
+          rows
+            .sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))
+            .slice(0, 12)
+            .map((s) => s.name + " " + when(s))
+            .join("; "),
+      ].join("\n");
+    }
     if (!catalog.length)
       return "No reserved-seat listings in " + where + " for " + dates + ".";
     const like = text("movie") ? titlesLike(text("movie"), catalog) : [];
@@ -594,6 +613,7 @@ export function createTools({
       latest: text("latest"),
       formats,
       theaters: text("theater") ? [text("theater")] : [],
+      without: list("exclude_formats"),
       avoid: list("exclude_theaters")
         .filter((t) => typeof t === "string")
         .map((t) => t.trim())
@@ -687,6 +707,8 @@ export function createTools({
         k,
         name,
         s.area || (Number.isFinite(s.miles) ? s.miles + " mi" : ""),
+        // City and state, since a radius can reach across water.
+        (s.address ?? "").split(",").slice(-2).join(",").trim(),
         Number.isFinite(s.lat) ? s.lat.toFixed(3) + "," + s.lon.toFixed(3) : "",
       ]
         .filter(Boolean)
@@ -769,6 +791,7 @@ export function createTools({
           formats: [],
           theaters: [],
           avoid: [],
+          without: [],
           captions: draft.hideOpenCaptions === false ? "include" : "hide",
         });
     const every = input.every_showtime === true;

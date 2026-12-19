@@ -35,7 +35,7 @@
     />
     <meta name="twitter:card" content="summary_large_image" />
     <script src="theme.js"></script>
-    <link rel="stylesheet" href="style.css?v=20261218-36" />
+    <link rel="stylesheet" href="style.css?v=20261219-37" />
     <link rel="stylesheet" href="home.css?v=12" />
     <link rel="stylesheet" href="theaters.css?v=11" />
   </head>
@@ -265,6 +265,7 @@
                 <button type="button" value="today">Today</button>
                 <button type="button" value="tomorrow">Tomorrow</button>
                 <button type="button" value="weekend">Weekend</button>
+                <button type="button" value="all">All</button>
                 <button type="button" value="custom">Custom</button>
               </div>
               <div class="pair" id="dates" hidden>
@@ -272,7 +273,7 @@
                   >Start date<input type="date" id="start" required
                 /></label>
                 <label>End date<input id="end" type="date" required /></label
-                ><small>Up to 14 days</small>
+                ><small>Up to 100 days. Long ranges take longer to load.</small>
               </div>
             </div>
             <div class="filterGroup">
@@ -462,6 +463,7 @@
         </div>
         <div id="alternatives" hidden></div>
         <div id="results"></div>
+        <section id="soon" aria-label="Not on sale yet" hidden></section>
         <div class="bottom" id="more"></div>
         <footer>
           Showtimes and seat maps from Fandango. Confirm availability and prices
@@ -479,6 +481,6 @@
       </div>
       <div id="content"></div>
     </dialog>
-    <script type="module" src="main.js?v=20261219-66"></script>
+    <script type="module" src="main.js?v=20261219-67"></script>
   </body>
 </html>

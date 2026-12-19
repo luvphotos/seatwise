@@ -44,8 +44,8 @@ def shows(
     radius: int = Query(ge=1, le=100),
 ):
     count = (end - start).days + 1
-    if not 1 <= count <= 14:
-        raise HTTPException(422, "Choose between 1 and 14 days.")
+    if not 1 <= count <= 100:
+        raise HTTPException(422, "Choose between 1 and 100 days.")
     try:
         place = geocode_zip(zip)
         days = [(start + timedelta(days=i)).isoformat() for i in range(count)]

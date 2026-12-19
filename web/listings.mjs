@@ -89,7 +89,19 @@ function runtime(minutes) {
     m = minutes % 60;
   return [h > 0 ? h + "h" : "", m > 0 ? m + "m" : ""].filter(Boolean).join(" ");
 }
-export function listings(data, place, radius, date) {
+// A radius is a straight line, so Long Island and the Connecticut shore look
+// close across the Sound. By road they're an hour or more apart.
+const island = /^11[5789]/;
+const acrossSound = /^(06|105)/;
+export function reachable(zip, theaters = []) {
+  const far = island.test(zip) ? acrossSound : acrossSound.test(zip) ? island : null;
+  return far
+    ? theaters.filter((t) => !far.test(t.fullAddress?.match(/\b(\d{5})(-\d{4})?\s*$/)?.[1] ?? ""))
+    : theaters;
+}
+// `type` is Fandango's own: “available”, or “restricted” for showtimes that are
+// listed before tickets go on sale. Those have no seat map yet.
+export function listings(data, place, radius, date, type = "available") {
   const options = new Map();
   const nearby = (data.theaters ?? [])
     .filter((t) => t.geo && t.movies?.length)
@@ -129,7 +141,7 @@ export function listings(data, place, radius, date) {
           for (const show of group.showtimes ?? []) {
             const id = show.showtimeHashCode;
             if (
-              show.type !== "available" ||
+              show.type !== type ||
               show.expired ||
               !/^v2-[a-f0-9]{64}$/.test(id)
             )
@@ -176,13 +188,18 @@ export function listings(data, place, radius, date) {
     }
   return [...options.values()];
 }
+// Fandango lists most movies about three weeks out and a few events up to
+// three months out.
+export const maxDays = 100;
+export const addDays = (date, n) =>
+  new Date(Date.parse(date) + n * 86400000).toISOString().slice(0, 10);
 export function dates(start, end) {
   const a = Date.parse(start),
     b = Date.parse(end);
   const n = (b - a) / 86400000 + 1;
-  if (!Number.isInteger(n) || n < 1 || n > 14)
-    throw Error("Choose between 1 and 14 days.");
+  if (!Number.isInteger(n) || n < 1 || n > maxDays)
+    throw Error("Choose between 1 and " + maxDays + " days.");
   return Array.from({ length: n }, (_, i) =>
-    new Date(a + i * 86400000).toISOString().slice(0, 10),
+    addDays(start, i),
   );
 }

@@ -50,7 +50,7 @@ test("invalid or conflicting patches fail without mutating filters", () => {
     { party: "13" },
     { start: "2027-02-29" },
     { earliest: "25:00" },
-    { end: "2027-01-03" },
+    { end: "2027-06-03" },
     { zip: "10001", areas: "Queens" },
     { layouts: "arbitrary" },
     { constructor: "yes" },

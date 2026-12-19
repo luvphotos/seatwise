@@ -197,7 +197,7 @@ export function openChat({
     const tell = (done) => {
       const { checked, total, count, others } = progress();
       label.textContent =
-        (done ? "Checked all " + total : "Checking the rest: " + checked + " of " + total) +
+        (done ? "Checked " + (checked < total ? checked + " of " : "all ") + total : "Checking the rest: " + checked + " of " + total) +
         " showtimes · " +
         count +
         (count === 1 ? " match" : " matches") +
@@ -214,6 +214,7 @@ export function openChat({
       label.removeAttribute("aria-live");
       tell(true);
       note.lastElementChild.remove();
+      if (canLoad()) for (const b of buttons) b.hidden = false;
     } catch {
       note.remove();
       for (const b of buttons) b.hidden = false;

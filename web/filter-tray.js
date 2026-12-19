@@ -14,6 +14,7 @@ const kinds = {
   format: "Format",
   theater: "Theater",
   avoid: "Leave out a theater",
+  without: "Leave out a format",
   party: "Seats",
   zone: "Where to sit",
   more: "More",
@@ -191,12 +192,12 @@ export function createTray({ icon, today, choices, run }) {
   }
   const flip = (field, value) =>
     edit({
-      [field]: filters[field].includes(value)
+      [field]: filters[field]?.includes(value)
         ? filters[field].filter((v) => v !== value)
-        : [...filters[field], value],
+        : [...(filters[field] ?? []), value],
     });
   function many(parent, field, values, title) {
-    const all = [...new Set([...filters[field], ...values])];
+    const all = [...new Set([...(filters[field] ?? []), ...values])];
     const box = document.createElement("div");
     if (all.length > 14) {
       const find = document.createElement("input");
@@ -212,7 +213,7 @@ export function createTray({ icon, today, choices, run }) {
     const group = pills(
       box,
       all.map((v) => [v, v.replace(/ \(\d{4}\)$/, "")]),
-      (v) => filters[field].includes(v),
+      (v) => !!filters[field]?.includes(v),
       (v) => flip(field, v),
     );
     group.setAttribute("aria-label", title);
@@ -269,6 +270,7 @@ export function createTray({ icon, today, choices, run }) {
     movie: (at) => many(at, "movies", choices().movies, "Movies"),
     theater: (at) => many(at, "theaters", choices().theaters, "Theaters"),
     avoid: (at) => many(at, "avoid", choices().theaters, "Theaters to leave out"),
+    without: (at) => many(at, "without", choices().formats, "Formats to leave out"),
     format: (at) => many(at, "formats", choices().formats, "Formats"),
     dates: (at) => inputs(at, "date", [["start", "From"], ["end", "To"]]),
     time: (at) => inputs(at, "time", [["earliest", "Earliest"], ["latest", "Latest"]]),

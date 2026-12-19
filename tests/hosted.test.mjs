@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dates, formats, listings, miles } from "../web/listings.mjs";
+import { dates, formats, listings, miles, reachable } from "../web/listings.mjs";
 import { normalizeMap, loadMaps } from "../web/live-map.mjs";
 
 test("dates cover leap days and cap long searches", () => {
@@ -10,8 +10,8 @@ test("dates cover leap days and cap long searches", () => {
     "2028-03-01",
   ]);
   assert.throws(() => dates("2026-12-17", "2026-12-16"));
-  assert.throws(() => dates("2026-12-01", "2026-12-15"));
-  assert.equal(dates("2026-12-01", "2026-12-14").length, 14);
+  assert.throws(() => dates("2026-12-01", "2027-03-11"));
+  assert.equal(dates("2026-12-01", "2027-03-10").length, 100);
 });
 test("WGS84 distance matches a degree on the equator and handles identical points", () => {
   assert.ok(
@@ -65,6 +65,7 @@ test("only nearby reserved screenings survive, combining formats and excluding u
   assert.equal(result[0].ticketUrl, "");
   assert.deepEqual(result[0].formats, ["Infinity Vision", "Dolby Cinema"]);
   assert.equal(listings({ theaters: [t] }, geo, 5, "2026-12-18").length, 0);
+  assert.equal(listings({ theaters: [t] }, geo, 5, date, "restricted").length, 0);
   assert.equal(
     listings({ theaters: [t] }, { ...geo, latitude: 41 }, 5, date).length,
     0,
@@ -163,4 +164,13 @@ test("single-digit morning hours sort before afternoon showings and honor time f
   );
   assert.equal(show.time, "09:05");
   assert.equal(show.displayTime, "9:05 AM");
+});
+
+test("a radius doesn't jump Long Island Sound", () => {
+  const at = (name, zip) => ({ name, fullAddress: "1 Main St, Town, ST " + zip });
+  const all = [at("Huntington", "11731"), at("Stamford", "06901"), at("Queens", "11375"), { name: "No address" }];
+  const names = (zip) => reachable(zip, all).map((t) => t.name);
+  assert.deepEqual(names("11743"), ["Huntington", "Queens", "No address"]);
+  assert.deepEqual(names("06901"), ["Stamford", "Queens", "No address"]);
+  assert.equal(names("10001").length, 4);
 });

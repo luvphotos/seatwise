@@ -100,7 +100,7 @@ Every night [worker/nightly.ts](worker/nightly.ts) reads critic scores from Wiki
 
 On a phone, tap **Filters** for a full-screen search. Tap **View** to change layouts, fit two maps across, or turn on the heatmap. Open a map and choose **Zoom in** to pan around the selected seats.
 
-Open **Preferences** to set your search dates (up to 14 days). If Friday and Saturday both work but Saturday afternoon is ideal, search both dates and pick Saturday on the calendar. Enter your preferred start-time window and choose any formats you like. Shows that match the most preferences come first.
+Open **Preferences** to set your search dates (up to 100 days, or **All** for every date Fandango lists). If Friday and Saturday both work but Saturday afternoon is ideal, search both dates and pick Saturday on the calendar. Enter your preferred start-time window and choose any formats you like. Shows that match the most preferences come first.
 
 Use **Only show starts in this window** to require the time range. Under **Theater experience**, choose **Include** and pick the screens and features you want. IMAX and Dolby Cinema are alternatives. Adding recliners requires them with either screen. A gray note lists features already included in every match.
 

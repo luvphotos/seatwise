@@ -110,7 +110,8 @@ async function api(url: URL, ctx: ExecutionContext) {
           range +
           "&limit=100&date=" +
           date,
-        300,
+        // Dates far ahead rarely change, and a search of every date asks for many.
+        Date.parse(date) - Date.now() > 14 * 86400000 ? 3600 : 300,
       );
     }
     case "/api/map": {

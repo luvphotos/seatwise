@@ -32,7 +32,7 @@ test("reload preserves search dates, preferred day and strict time window", () =
   });
 });
 test("invalid saved dates or times cannot block a fresh search", () => {
-  for (const end of ["2026-12-15", "not a date", "2027-02-30", "2027-01-01"]) {
+  for (const end of ["2026-12-15", "not a date", "2027-02-30", "2027-06-01"]) {
     const saved = schedule({ ...window, end }, today);
     assert.deepEqual(
       [saved.start, saved.end, saved.preferredDate],

@@ -130,6 +130,16 @@ const chats = [
     ["show me all the times now with thutntngigotjn",
       (t) => [!t.brief?.every && "didn't ask for every time", t.board.filter((r) => /Huntington/.test(r.name)).length < 3 && "hid Huntington times", /left (?:those|them|these) (?:off|out)/.test(t.reply) && "said it left times out"]],
   ], { zip: "11375", radius: "15", movie: "Avengers: Doomsday (2026)" }],
+  ["No 3D", [
+    ["avengers dec 21 to 27 around huntington long island, infinity vision or dolby, after 11 am. 5 of us, 2 and 3 split is fine",
+      (t) => [...found(t), t.board.some((r) => /Majestic/.test(r.name)) && "crossed the Sound to Connecticut"]],
+    ["no 3d",
+      (t) => [...found(t), t.board.some((r) => has(r, "3D")) && "left 3D showings on the board", !t.brief?.without?.includes("3D") && "didn't set the filter", t.board.some((r) => /Majestic/.test(r.name)) && "crossed the Sound to Connecticut"]],
+  ], { zip: "11375", radius: "15", movie: "Avengers: Doomsday (2026)" }],
+  ["Every date", [["show me every date dune is playing near 10001, 2 seats",
+    (t) => [...found(t), every(t, (m) => /Dune/.test(m.movieTitle), "wrong movie"), !(Date.parse(t.brief?.end) - Date.parse(today) > 20 * 86400000) && "stopped too early"]]]],
+  ["Not on sale", [["can i get seats for the beekeeper 2 in january near 10001",
+    (t) => [!/on sale/i.test(t.reply) && "didn't say tickets aren't on sale", t.matches.length && "picked something else"]]]],
   ["Lookup question", [["is dune in imax near me tomorrow?", (t) => [!t.calls.includes("find_showtimes") && "answered without looking", !t.reply && "no reply"]]]],
 ];
 
@@ -160,7 +170,7 @@ function pretend(messages) {
   const use = (name, input) => ({ content: [{ type: "tool_use", id: "t" + n, name, input }], stop_reason: "tool_use", usage: { input_tokens: 1, output_tokens: 1 } });
   if (n === 1 && /best thing|worth it|thanks/.test(said))
     return { content: [{ type: "text", text: "IMAX." }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } };
-  if (n === 1) return use("find_showtimes", { note: "Looking", start: today, end: today, movie: "", zip: "10001", radius: 15, areas: [], earliest: "12:00", latest: "", formats: ["Dolby Cinema"], theater: "AMC", exclude_theaters: [], open_captions: "setting", offset: 0 });
+  if (n === 1) return use("find_showtimes", { note: "Looking", start: today, end: today, movie: "", zip: "10001", radius: 15, areas: [], earliest: "12:00", latest: "", formats: ["Dolby Cinema"], theater: "AMC", exclude_theaters: [], exclude_formats: [], open_captions: "setting", offset: 0 });
   const ids = [...said.matchAll(/^(s\d+) /gm)].slice(0, 6).map((m) => m[1]);
   if (n === 3 && ids.length) return use("check_seats", { note: "Checking", showtimes: ids, party: 2, zone: "anywhere", layouts: [], blocks: "", skip_front_rows: 0, avoid_accessible: true, keep_open: [], show_map: false });
   return use("show_results", { picks: [...said.matchAll(/^ {2}(s\d+\.1): /gm)].slice(0, 3).map((m) => m[1]), reply: "Here." });

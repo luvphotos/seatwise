@@ -1,3 +1,4 @@
+import { addDays, maxDays } from "./listings.mjs";
 const $ = (id) => document.getElementById(id);
 const tabs = [...document.querySelectorAll(".filterTabs button")];
 
@@ -23,6 +24,7 @@ function dateRanges() {
     today: [offset(0), offset(0)],
     tomorrow: [offset(1), offset(1)],
     weekend: [offset(Math.max(0, sunday - 1)), offset(sunday)],
+    all: [offset(0), offset(maxDays - 1)],
   };
 }
 
@@ -47,9 +49,7 @@ function displayDates(choice) {
 
   $("end").min = start;
   if (start) {
-    const max = new Date(start + "T12:00:00");
-    max.setDate(max.getDate() + 13);
-    $("end").max = max.toLocaleDateString("sv-SE");
+    $("end").max = addDays(start, maxDays - 1);
   }
   for (const b of $("dateOptions").children) {
     b.classList.toggle("active", b.value === choice);
