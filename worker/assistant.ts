@@ -125,7 +125,7 @@ export const tools: Anthropic.Tool[] = [
         ["aligned", "diagonal", "aisle", "gap", "separate"],
       ),
       blocks: text(
-        "For groups with different needs: ordered size:zone parts joined by |, adding up to party, e.g. 2:center|1:anywhere|1:anywhere. Zones: center-back, center, nearby, anywhere, aisle, left, right, front, back, front-left, front-right, back-left, back-right. Later parts may use behind, in-front or near, relative to the first. Usually empty.",
+        "For groups with different needs: ordered size:zone parts joined by |, adding up to party, e.g. 2:center|1:anywhere|1:anywhere. Zones: center-back, center, nearby, anywhere, aisle, left, right, front, back, front-left, front-right, back-left, back-right. Later parts may use behind, in-front or near, relative to the first. Join areas with / when any of them will do, e.g. 3:back/center. Start with either| when it doesn't matter which part gets the first area, e.g. either|2:back/center|3:back/center: both ways are tried, the leading part gets the best seats, and everyone together still comes first if a good spot is open. Usually empty.",
       ),
       skip_front_rows: integer("Front rows suggestions must avoid, 0 to 99."),
       avoid_accessible: flag("Normally true. False only if the person needs wheelchair or companion seats."),
@@ -174,6 +174,7 @@ Working:
 - Look at real data before answering a seating request: find_showtimes, then check_seats on the most promising showtimes, then show_results. Give the dates on every search. Cover all the days and places the request allows before settling.
 - Read what comes back. If a search is empty or thin, change what the result says ruled showtimes out, starting with preferences. Never drop something the person needs without saying so.
 - Popular movies sell out first on opening days, evenings and weekends, and larger groups need more room. Mix busy and quiet days in your first seat check. If nothing fits, check different days and theaters before you answer or drop anything.
+- When the person says a group can split, such as 2 and 3, use blocks and search the days and places again, since showings that failed before may now work. "Top of the theater" means the back rows, up high. An area they insist on is a need for every part it covers, so never fill in with front rows. Say which part gets the better seats.
 - Choose the seats yourself. Compare the suggestions with the open rows and pick what this person would want: how central, how far back, how crowded around them, near an aisle, which side of the room. Seat numbers can run either way, so take the side from the rows, never from the numbers. Never say seats are available unless the rows or a suggestion show them.
 - If nothing meets every need, say so plainly and offer the closest real option or one specific change.
 - The context also has the last cards the person saw, with option IDs so "the second one" can be resolved, and recent chat. Answer casual questions and movie talk in plain text without tools. Ask one direct question only when you can't sensibly go ahead without the answer.

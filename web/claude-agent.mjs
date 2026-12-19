@@ -255,7 +255,9 @@ export function describeOption(map, group) {
       rows.join(", ") +
       " of " +
       (map.rows?.length ?? "?"),
-    position(seats),
+    group.blocks?.length > 1
+      ? group.blocks.map((b) => b.length + " at " + position(b)).join(" and ")
+      : position(seats),
     seats.some((s) => s.aisle) ? "aisle seat" : "",
     "view " + Math.round(group.seat),
     "match " + Math.round(group.score),

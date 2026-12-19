@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   arrange,
+  splits,
   blocks,
   boundaries,
   plan,
@@ -226,4 +227,68 @@ test("best-view sampling covers each area and day before repeats", () => {
     new Set(tool.candidates.slice(0, 6).map((s) => s.area + s.date)).size,
     6,
   );
+});
+
+// A bigger room where only the listed seats are open.
+function hall(open) {
+  const seats = Array.from({ length: 200 }, (_, i) => ({
+    id: "ABCDEFGHIJ"[Math.floor(i / 20)] + ((i % 20) + 1),
+    row: Math.floor(i / 20), column: i % 20, x: (i % 20) * 12,
+    y: Math.floor(i / 20) * 12, width: 10, height: 10, type: "regular",
+    status: "S",
+  }));
+  for (const s of seats) if (open.includes(s.id)) s.status = "A";
+  return prepare(normalizeMap("hall", { seats }, 1));
+}
+const row = (r, from, to) =>
+  Array.from({ length: to - from + 1 }, (_, i) => r + (from + i));
+const seated = (map, value, party = 5) =>
+  splits(map, blocks(value, party), base).map((a) =>
+    a.groups.map((g) => g.map((s) => s.id).sort().join(" ")),
+  );
+
+test("either part of a split group can take the best seats", () => {
+  const split = "either|2:back/center|3:back/center";
+  // Only three fit in the middle, so the three lead.
+  assert.deepEqual(
+    seated(hall([...row("G", 10, 12), ...row("J", 1, 2), ...row("A", 8, 14)]), split)[0],
+    ["G10 G11 G12", "J1 J2"],
+  );
+  assert.equal(
+    seated(hall([...row("G", 10, 12), ...row("J", 1, 2)]), split).length,
+    1,
+  );
+  // Only two fit there, so the two lead.
+  assert.deepEqual(
+    seated(hall([...row("G", 10, 11), ...row("J", 1, 3), ...row("A", 8, 14)]), split)[0],
+    ["G10 G11", "J1 J2 J3"],
+  );
+  // Both parts must be at the back or center. Front rows never fill in.
+  assert.deepEqual(
+    seated(hall([...row("G", 10, 11), ...row("A", 8, 14)]), split),
+    [],
+  );
+});
+
+test("sitting together in the right area beats a split, with other choices after it", () => {
+  const map = hall([...row("H", 8, 12), ...row("G", 9, 11), ...row("J", 1, 6)]);
+  const found = seated(map, "either|2:back/center|3:back/center");
+  assert.equal(found.length, 3);
+  assert.equal(found[0].length, 1);
+  assert.ok(found.slice(1).every((groups) => groups.length === 2));
+  assert.notEqual(found[1][0], found[2][0]);
+});
+
+test("a split with a better view beats sitting together far to the side", () => {
+  const map = hall([...row("J", 1, 5), ...row("G", 10, 11), ...row("H", 9, 11)]);
+  const found = seated(map, "either|2:back/center|3:back/center");
+  assert.equal(found[0].length, 2);
+  assert.equal(found[1].length, 1);
+});
+
+test("split areas are checked", () => {
+  assert.throws(() => blocks("either|2:back/moon|3:back", 5));
+  assert.throws(() => blocks("2:center/behind|3:back", 5));
+  assert.throws(() => blocks("either", 5));
+  assert.equal(blocks("2:center|3:back", 5).either, undefined);
 });

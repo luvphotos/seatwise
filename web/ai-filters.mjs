@@ -27,11 +27,11 @@ function hours({ earliest, latest }) {
   return earliest ? "After " + clock(earliest) : "Before " + clock(latest);
 }
 function blockText(blocks) {
-  return blocks
-    .split("|")
+  const parts = blocks.split("|").filter((b) => b !== "either");
+  return parts
     .map((b) => b.split(":"))
-    .map(([n, zone]) => n + " " + zone.replaceAll("-", " "))
-    .join(" + ");
+    .map(([n, zone]) => n + " " + zone.replaceAll("-", " ").replaceAll("/", " or "))
+    .join(" + ") + (parts.length < blocks.split("|").length ? ", either first" : "");
 }
 
 // One chip per requirement. `edit` names the editor it opens. Chips without

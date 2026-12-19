@@ -36,15 +36,21 @@ const zones = [
   "in-front",
   "near",
 ];
+const relative = ["behind", "in-front", "near"];
+// Ordered size:zone parts. A zone can list several areas, such as back/center.
+// A leading "either" lets any part have the first area and the best seats.
 export function blocks(value, party) {
   if (!value) return [];
-  const parts = value.split("|").map((part, i) => {
+  const list = value.split("|");
+  const either = list[0] === "either";
+  if (either) list.shift();
+  const parts = list.map((part, i) => {
     const [n, zone, ...extra] = part.split(":");
     if (
       !/^(?:[1-9]|1[0-2])$/.test(n) ||
-      !zones.includes(zone) ||
+      !zone?.split("/").every((z) => zones.includes(z)) ||
       extra.length ||
-      (!i && ["behind", "in-front", "near"].includes(zone))
+      (!i && zone.split("/").some((z) => relative.includes(z)))
     )
       throw Error("Which people should sit together, and where?");
     return { size: +n, zone };
@@ -53,7 +59,7 @@ export function blocks(value, party) {
     throw Error(
       "The groups don’t add up to your party size. How many people are in each group?",
     );
-  return parts;
+  return either ? Object.assign(parts, { either }) : parts;
 }
 export function boundaries(value) {
   if (!value) return [];
@@ -139,6 +145,8 @@ export function plan(current, changes, today) {
   return next;
 }
 function fits(group, zone, anchor) {
+  if (zone.includes("/"))
+    return zone.split("/").some((z) => fits(group, z, anchor));
   // The middle half of the room horizontally, past the front third.
   if (zone === "center-back")
     return group.every(
@@ -178,7 +186,8 @@ function fits(group, zone, anchor) {
 const average = (group) =>
   group.reduce((n, s) => n + s.quality, 0) / group.length;
 // Beam search over disjoint adjacent blocks. Limit work on very large layouts.
-export function arrange(map, parts, p) {
+// `taken` seats can't start another arrangement, so later ones really differ.
+export function arrange(map, parts, p, taken = []) {
   let beam = [{ seats: [], groups: [], value: 0 }];
   for (const { size, zone } of parts) {
     const options = [];
@@ -204,7 +213,8 @@ export function arrange(map, parts, p) {
       for (const { group, value } of options) {
         if (
           !fits(group, zone, anchor) ||
-          group.some((s) => state.seats.includes(s))
+          group.some((s) => state.seats.includes(s)) ||
+          (!anchor && group.some((s) => taken.includes(s)))
         )
           continue;
         const distance = anchor
@@ -215,7 +225,9 @@ export function arrange(map, parts, p) {
           : 0;
         const score =
           state.value +
-          value * size -
+          // Either part may lead, so compare them by seat quality, not size,
+          // and let the leading part's view count most.
+          value * (parts.either ? (anchor ? 1 : 3) : size) -
           distance * (p.objective === "cluster" ? 100 : 12);
         if (next.length >= 32 && score <= next.at(-1).value) continue;
         next.push({
@@ -231,6 +243,45 @@ export function arrange(map, parts, p) {
     beam = next;
   }
   return beam.find((b) => average(b.seats) >= Number(p.minSeat || 0));
+}
+// Up to three ways to seat the parts, best first.
+export function splits(map, parts, p) {
+  const orders = [parts];
+  if (parts.either)
+    for (const [i, { size }] of parts.entries()) {
+      if (orders.some((o) => o[0].size === size)) continue;
+      const sizes = [size, ...parts.filter((_, j) => j !== i).map((b) => b.size)];
+      orders.push(
+        Object.assign(
+          parts.map(({ zone }, j) => ({ size: sizes[j], zone })),
+          { either: true },
+        ),
+      );
+    }
+  const found = [],
+    taken = [];
+  while (found.length < 3) {
+    const [best] = orders
+      .map((order) => arrange(map, order, p, taken))
+      .filter(Boolean)
+      .sort((a, b) => b.value - a.value);
+    if (!best) break;
+    // The same seats with the parts swapped aren't another choice.
+    if (!found.some((f) => f.seats.every((x) => best.seats.includes(x))))
+      found.push(best);
+    taken.push(...best.groups[0]);
+  }
+  if (!parts.either || parts.length < 2) return found;
+  // Everyone together comes first when the view is good (70 or more) or no
+  // worse than the best split. Otherwise it's the second choice.
+  const size = parts.reduce((n, b) => n + b.size, 0);
+  const whole = arrange(map, [{ size, zone: parts[0].zone }], p);
+  if (!whole) return found;
+  const view = average(whole.seats);
+  const first = !found.length || view >= 70 || view >= average(found[0].seats);
+  return first
+    ? [whole, ...found.slice(0, 2)]
+    : [found[0], whole, ...found.slice(1, 2)];
 }
 export function investigator(draft, catalog, brand) {
   const p = validateListing(draft, catalog, brand);
@@ -293,18 +344,20 @@ export function investigator(draft, catalog, brand) {
     if (map.busy > p.crowd || room.value < p.minRoom) return;
     let r;
     if (parts.length) {
-      const assigned = arrange(map, parts, p);
-      if (!assigned) return;
-      const seat = Math.round(average(assigned.seats));
-      const g = {
-        group: assigned.seats,
-        blocks: assigned.groups,
-        seat,
-        score: seat * 0.75 + room.value * 0.15 + (100 - map.busy) * 0.1,
-        kind: "blocks",
-        split: parts.length > 1 ? parts[0].size : 0,
-      };
-      r = { ...show, ...g, map, room: room.value, busy: map.busy, groups: [g] };
+      const groups = splits(map, parts, p).map(({ seats, groups }) => {
+        const seat = Math.round(average(seats));
+        const together = parts.length > 1 && groups.length === 1;
+        return {
+          group: seats,
+          ...(together ? {} : { blocks: groups }),
+          seat,
+          score: seat * 0.75 + room.value * 0.15 + (100 - map.busy) * 0.1,
+          kind: together ? "together" : "blocks",
+          split: groups.length > 1 ? groups[0].length : 0,
+        };
+      });
+      if (!groups.length) return;
+      r = { ...show, ...groups[0], map, room: room.value, busy: map.busy, groups };
     } else r = rank(show, map, prefs);
     if (r) r.agent = true;
     return r;
@@ -351,7 +404,7 @@ export function investigator(draft, catalog, brand) {
           " " +
           (b.zone === "center-back"
             ? "center seats, middle to back"
-            : b.zone.replaceAll("-", " ")),
+            : b.zone.replaceAll("-", " ").replaceAll("/", " or ")),
       ),
     ]
       .filter(Boolean)
