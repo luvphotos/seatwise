@@ -634,8 +634,7 @@
 .ar p,
 .arCards a > span,
 .arScale span,
-.arFacts span,
-.arLegend {
+.arFacts span {
   color: var(--muted);
   font-size: 14px;
   line-height: 1.55;
@@ -646,6 +645,7 @@
 .arHero {
   display: flex;
   align-items: center;
+  justify-content: start;
   min-height: 260px;
   margin: 26px 0;
   padding: clamp(20px, 4vw, 64px);
@@ -678,6 +678,7 @@
 .arCards a {
   position: relative;
   display: grid;
+  justify-content: start;
   gap: 12px;
   padding: 22px 32px 22px 20px;
   border: 1px solid var(--line);
@@ -712,13 +713,7 @@
   border-radius: 0;
 }
 .arFacts,
-.arSettings,
-.arLegend,
-.arTools,
-.arChoices,
-.arStep,
-.arOverlay,
-.arNav {
+.arChoices {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
@@ -765,81 +760,16 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 300px;
   gap: 22px;
-  margin-top: 18px;
 }
 .arColumns {
   grid-template-columns: 1fr 1fr;
+  margin-top: 18px;
 }
 .arColumns > div {
   min-width: 0;
 }
 .arColumns section {
   margin-bottom: 18px;
-}
-.arBox {
-  position: relative;
-  overflow: hidden;
-  background: radial-gradient(ellipse at 50% 35%, #1c2a42, #070b12 80%);
-  height: clamp(440px, 44vw, 630px);
-  border-radius: 14px;
-}
-.arCanvas,
-.arCanvas canvas,
-.arMap {
-  width: 100%;
-  height: 100%;
-}
-.arOverlay,
-.arNav,
-.arTip {
-  position: absolute;
-  left: 12px;
-  top: 12px;
-}
-.arNav {
-  top: auto;
-  bottom: 12px;
-}
-.arBox button,
-.arTip {
-  background: #101721e6;
-  border: 1px solid #ffffff36;
-  color: white;
-}
-.arTip {
-  pointer-events: none;
-  z-index: 2;
-  border-radius: 10px;
-  font-size: 13px;
-  line-height: 1.6;
-  padding: 9px 13px;
-}
-.arMap {
-  position: relative;
-}
-.arMap div {
-  position: absolute;
-  top: 3%;
-  width: 90%;
-  left: 5%;
-  text-align: center;
-  letter-spacing: 5px;
-  color: #d0d9ef;
-  border-top: 2px solid #9cc2ef;
-  font-size: 11px;
-}
-.arMap button {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  width: 1.94%;
-  height: 4.5%;
-  min-height: 0;
-  border-radius: 25%;
-  padding: 0;
-  border: 0;
-}
-.arMap button:is(:hover, [aria-pressed="true"]) {
-  outline: 2px solid white;
 }
 .arScore,
 .arStage dl div {
@@ -866,38 +796,9 @@
   margin: 0;
   font-weight: 600;
 }
-.arStep button:nth-child(2) {
-  flex: 1;
-}
-.arStage [data-option="pin"] {
-  margin: 8px 0 18px;
-  width: 100%;
-}
 .arViewer .arNote {
   font-size: 13px;
   margin: 14px 0 22px;
-}
-.arSettings {
-  gap: 22px;
-  justify-content: space-between;
-  border-top: 1px solid var(--line);
-  padding-top: 18px;
-}
-.arSettings h3 {
-  font-size: 15px;
-  margin: 0 0 12px;
-}
-.arLegend {
-  margin-top: 8px;
-  gap: 12px;
-  font-size: 12px;
-}
-.arLegend i {
-  display: inline-block;
-  height: 9px;
-  width: 9px;
-  border-radius: 3px;
-  margin-right: 5px;
 }
 .arRows > div {
   display: grid;
@@ -960,15 +861,9 @@
   .arColumns {
     grid-template-columns: minmax(0, 1fr);
   }
-  .arBox {
-    height: clamp(325px, 80vw, 490px);
-  }
   .arViewer button {
     font-size: 12px;
     padding: 6px 9px;
-  }
-  .arMap button {
-    padding: 0;
   }
   .arFacts {
     gap: 14px 24px;
@@ -1050,44 +945,50 @@
   min-width: 0;
   margin: 0;
 }
-.arMap button[data-found="true"],
-.arMap button[aria-pressed="true"] {
-  outline: 2px solid #ffcf65;
+.arPlan {
+  min-width: 0;
 }
-
-.arSplit {
-  position: absolute;
-  inset: 0;
+.arBar {
   display: flex;
-  pointer-events: none;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
 }
-.arSplit span {
-  position: relative;
-  text-align: center;
-  flex: 1;
-  height: 100%;
-  padding-top: 65px;
-  font-size: 15px;
-  font-weight: 700;
-  color: white;
-  text-shadow: 0 1px 4px #000;
+.arBar h2 {
+  margin: 0;
 }
-.arSplit span + span {
-  border-left: 2px solid #d6e4ff66;
+.arViewer .segments button {
+  white-space: nowrap;
+  border: 0;
+  background: none;
+  min-height: 34px;
 }
-.arSplit.stacked {
-  flex-direction: column;
-  align-items: stretch;
+.arViewer .segments .active {
+  color: var(--ink);
+  background: var(--selected);
 }
-.arSplit.stacked span {
-  padding-top: 42px;
+.arViewer .arMap {
+  height: auto;
+  max-height: none;
+  aspect-ratio: auto;
+  margin-top: 12px;
+  border-radius: 14px;
+  overflow-x: auto;
 }
-.arSplit.stacked span + span {
-  border-left: 0;
-  border-top: 2px solid #d6e4ff66;
-  padding-top: 6px;
+.arMap canvas {
+  height: auto;
+  aspect-ratio: 25 / 15.4;
 }
-.arMap button[data-pin="true"] {
-  outline: 2px solid #bfaaff;
+.arKey {
+  margin-top: 12px;
+}
+.arKey i {
+  font-style: normal;
+}
+@media (max-width: 580px) {
+  .arMap canvas {
+    width: 640px;
+  }
 }

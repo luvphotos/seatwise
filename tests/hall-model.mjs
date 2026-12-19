@@ -1,12 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { catalog } from "../web/room-catalog.mjs";
-import {
-  hallSeats,
-  matchChart,
-  bestGroup,
-  seatColor,
-} from "../web/hall-model.mjs";
+import { hallSeats, matchChart, bestGroup } from "../web/hall-model.mjs";
 const room = catalog.find((p) => p.geometry);
 const seats = hallSeats(room);
 const chart = () => ({
@@ -23,9 +18,6 @@ test("Lincoln Square positions preserve the chart numbers and accessible spaces"
   assert.equal(seats.filter((s) => s.companion).length, 6);
   assert.ok(seats.every((s) => Number.isFinite(s.view.scores.overall)));
   assert.ok(seats[0].x < 0);
-  const wide = hallSeats(room, 2.39);
-  assert.ok(seats[0].view.top > wide[0].view.top);
-  assert.equal(seats[0].view.span, wide[0].view.span);
 });
 test("availability requires matching room, position IDs and rows", () => {
   const m = chart();
@@ -47,10 +39,6 @@ test("recommendations respect the showing, accessible positions and row boundari
   live.get("B34").status = "A";
   assert.deepEqual(ids("overall", 2, live), ["B35", "B34"]);
   assert.equal(ids("overall", 3, live), undefined);
-  assert.notEqual(
-    seatColor(seats[0], "available", live),
-    seatColor(seats[30], "available", live),
-  );
   for (const strategy of [
     "comfort",
     "subtitles",

@@ -4,12 +4,8 @@ import { eyeView } from "./room-model.mjs";
 // The ticketing grid gives relative spacing, not surveyed coordinates.
 const counts = [31, 35, 38, 41, 42, 42, 42, 42, 42, 42, 42, 42, 39];
 const start = [170.77, 128.9, 64.37, 32.34, 0, 0, 0, 0, 0.71, 0, 0, 0, 27.03];
-export function hallSeats(room, aspect = 1.43) {
+export function hallSeats(room) {
   const g = room.geometry;
-  const profile = {
-    ...room,
-    picture: Math.min(room.picture, room.screen[0] / aspect),
-  };
   return counts.flatMap((n, i) => {
     let x = start[i];
     return Array.from({ length: n }, (_, j) => {
@@ -31,33 +27,14 @@ export function hallSeats(room, aspect = 1.43) {
         id,
         i,
         x: across,
-        y: i * g.rise,
-        z: g.front + i * g.run,
+        y: i * g.run,
         wheelchair,
         companion,
-        view: eyeView(profile, i, across),
+        view: eyeView(room, i, across),
       };
     });
   });
 }
-export function seatColor(s, mode, chart) {
-  if (mode === "available")
-    return chart?.get(s.id)?.status === "A" ? "#50baff" : "#444956";
-  if (mode === "access")
-    return s.wheelchair ? "#44caff" : s.companion ? "#c997ff" : "#455065";
-  if (mode === "plain") return s.wheelchair ? "#519bea" : "#285699";
-  const value = s.view.scores[mode];
-  return value >= 95
-    ? "#3ae4be"
-    : value >= 80
-      ? "#49afee"
-      : value >= 60
-        ? "#9986e8"
-        : value >= 40
-          ? "#f5ac55"
-          : "#f57676";
-}
-
 // Only overlay an exact room and chart match. An unknown seat is never open.
 export function matchChart(room, seats, map) {
   if (

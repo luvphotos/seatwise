@@ -1,7 +1,8 @@
 import { guideRows } from "./theater-guide.mjs";
 import { catalog } from "./room-catalog.mjs";
 import { viewReason, viewModes } from "./room-model.mjs";
-import { hallSeats, seatColor, bestGroup, matchChart } from "./hall-model.mjs";
+import { hallSeats, bestGroup, matchChart } from "./hall-model.mjs";
+import { draw, bands, qualityBand, seatColors } from "./maps.js?v=5";
 
 const key = (r) => String(r.room ?? "imax");
 const base = (v) => "#theaters/" + v.slug + "/rooms";
@@ -18,7 +19,7 @@ export function roomLinks(v, esc, icon, compact = false) {
       (r) => `<a href="${base(v)}/${key(r)}">
  <div><strong>${label(r)}</strong> ${r.room ? badge(r) : ""}</div>
  <span>${size(r)} · ${r.seats} positions</span>
- ${r.geometry ? "<b>Explore in 3D</b>" : ""}${icon("chevron-right", 17)}</a>`,
+ ${r.geometry ? "<b>Find seats</b>" : ""}${icon("chevron-right", 17)}</a>`,
     )
     .join("")}</div>
  ${compact ? `<a class="link" href="${base(v)}">View all auditoriums (${rooms.length}) ${icon("chevron-right", 15)}</a>` : ""}`;
@@ -78,7 +79,7 @@ export function showRooms({
   if (!r) {
     const hero = v.rooms.find((p) => p.geometry);
     root.innerHTML = `<section class="vg ar">${crumbs}<h1>Auditoriums</h1><p>${esc(v.name)} · ${v.rooms.length} documented ${v.rooms.length === 1 ? "screen" : "screens"}</p>
- ${hero ? `<a class="arHero" href="${base(v)}/${key(hero)}"><div><b>ROOM ${hero.room} &nbsp; / &nbsp; INTERACTIVE 3D</b><h2>IMAX 70mm</h2><span>Explore the auditorium ${icon("arrow-up-right", 18)}</span></div></a>` : ""}
+ ${hero ? `<a class="arHero" href="${base(v)}/${key(hero)}"><div><b>ROOM ${hero.room} &nbsp; / &nbsp; SEAT MAP</b><h2>IMAX 70mm</h2><span>See the best seats ${icon("arrow-up-right", 18)}</span></div></a>` : ""}
  ${roomLinks(v, esc, icon)}</section>`;
     return;
   }
@@ -91,7 +92,7 @@ export function showRooms({
  <section><h2>About the data</h2>
  ${
    r.geometry
-     ? `<p>The December 18, 2026 seating chart has 520 positions including eight wheelchair spaces. The linked guide lists a different layout. We use the chart for seating and estimate row spacing, elevation and sightlines. The screen is modeled flat. Speakers, walls and lighting are illustrative.</p>
+     ? `<p>The December 18, 2026 seating chart has 520 positions including eight wheelchair spaces. The linked guide lists a different layout. We use the chart for seating and estimate row spacing, elevation and sightlines. The screen is treated as flat.</p>
  <p>Projection depends on the showing. <a class="link" target="_blank" rel="noopener" href="https://www.imax.com/news/one-battle-after-another-in-imax">70mm listing ↗</a> · <a class="link" href="https://www.imax.com/theatre/amc-lincoln-square-13-imax" target="_blank" rel="noopener">IMAX amenities ↗</a></p>`
      : "<p>Listed dimensions and capacity may differ from the current seating chart.</p>"
  }
@@ -119,23 +120,7 @@ export function showRooms({
     });
 }
 
-const modes = [
-  ["plain", "Upholstery"],
-  ...viewModes,
-  ["access", "Accessibility"],
-];
-const cameras = [
-  ["orbit", "Orbit"],
-  ["top", "Overhead"],
-  ["side", "Side"],
-  ["screen", "Screen POV"],
-  ["seat", "Seat POV"],
-  ["map", "2D map"],
-];
-const ratios = [1.43, 1.9, 1.85, 2.39];
-function buttons(name, items) {
-  return `<div class="arTools" role="group" aria-label="${name}">${items.map(([k, t], i) => `<button data-${name}="${k}" aria-pressed="${i === 0}">${t}</button>`).join("")}</div>`;
-}
+const film = (s) => s.movieTitle.replace(/ \(\d{4}\)$/, "");
 const dayName = (d) =>
   new Date(d + "T12:00:00").toLocaleDateString("en-US", {
     weekday: "short",
@@ -157,11 +142,11 @@ const options = (items, chosen) =>
     )
     .join("");
 function viewer(date, dates, party) {
-  return `<div class="arViewer">
- ${buttons("camera", cameras)}
- <div class="arStage"><div class="arBox"><div class="arCanvas"></div><div class="arMap" hidden></div>
- <div class="arSplit" hidden></div><div class="arTip" hidden></div><div class="arOverlay"><button data-option="light" aria-pressed="false">Dim lights</button><button data-option="measure" aria-pressed="false">Dimensions</button></div>
- <div class="arNav"><button data-zoom="1" aria-label="Zoom in">+</button><button data-zoom="-1" aria-label="Zoom out">−</button><button data-zoom="0">Reset</button></div></div>
+  return `<div class="arViewer"><div class="arStage"><div class="arPlan">
+ <div class="arBar"><h2>Seat map</h2><div class="segments" role="group" aria-label="Map colors"><button data-heat="1">Seat quality</button><button data-heat="0">Availability</button></div></div>
+ <div class="segments viewModes" role="group" aria-label="Heat map shows">${viewModes.map(([k, t]) => `<button data-mode="${k}">${t}</button>`).join("")}</div>
+ <div class="map arMap"><canvas aria-label="Seat map for this auditorium. Use Go to a seat to look one up."></canvas></div>
+ <div class="legend arKey"></div><p class="arNote" role="status"></p></div>
  <div class="arSide"><form class="arFinder"><h2>Find seats</h2>
  <div><label>Day<select name="day">${options(
    dates.map((d) => [d, dayName(d)]),
@@ -174,37 +159,38 @@ function viewer(date, dates, party) {
  <label>Showtime<select name="show"></select></label>
  <label>What matters most<select name="wish">${options(wishes)}</select></label>
  <button class="arSubmit">Find seats</button>
- <p class="arFeedback" role="status"></p><div class="arFound" hidden><span></span><button type="button" data-option="open">Open seat map</button></div></form>
+ <p class="arFeedback" role="status"></p><div class="arFound" hidden><span></span><button type="button" data-open>Open full seat map</button></div></form>
  <form class="arGo"><input aria-label="Go to a seat" placeholder="Go to a seat, e.g. J21" maxlength="6" required><button>Go</button></form><div class="arInspect" aria-live="polite"></div>
- <div class="arStep"><button data-step="-1" aria-label="Previous seat">←</button><button data-option="pov">View from seat</button><button data-step="1" aria-label="Next seat">→</button></div>
- <button data-option="pin">Compare this seat</button><div class="arPinned"></div></div></div>
- <p class="arNote" role="status"></p>
- <div class="arSettings"><div><h3>Seat colors</h3>${buttons("mode", modes)}<div class="arLegend"></div></div><div><h3>Picture ratio</h3>${buttons(
-   "ratio",
-   ratios.map((a) => [a, a.toFixed(2) + ":1"]),
- )}</div></div>
- </div>`;
+ </div></div></div>`;
 }
 function mount(el, r, { v, esc, checkShowing, inspect, date, showsOn, link }) {
   const controller = new AbortController();
   const imax = (s) => (s.formats ?? [s.format]).find((f) => /^IMAX\b/i.test(f));
+  const $ = (s) => el.querySelector(".ar" + s);
+  const seats = hallSeats(r),
+    canvas = $("Map").firstElementChild;
+  // The same seats in the form our seat map draws. Unknown seats count as open
+  // until a showing is checked.
+  const plan = seats.map((s) => ({
+    id: s.id,
+    type: s.wheelchair ? "wheelchair" : s.companion ? "companion" : "regular",
+    accessible: s.wheelchair || s.companion,
+    status: "A",
+    view: s.view,
+    quality: s.view.scores.overall,
+    x: s.x - 0.28,
+    y: s.y,
+    width: 0.56,
+    height: 0.72,
+  }));
   let shows = [],
     group = [],
     chart = null,
-    live = null;
-
-  const $ = (s) => el.querySelector(".ar" + s);
-  let seats = hallSeats(r),
+    live = null,
     selected = seats.findIndex((s) => s.id === "K21"),
-    pin = null,
-    mode = "plain",
-    camera = "orbit",
-    ratio = 1.43,
-    light = false,
-    measure = false,
-    model,
-    closed = false,
-    failed = false;
+    heat = true,
+    mode = "overall",
+    closed = false;
   const input = $("Go").querySelector("input");
   $("Go").onsubmit = (e) => {
     e.preventDefault();
@@ -218,6 +204,7 @@ function mount(el, r, { v, esc, checkShowing, inspect, date, showsOn, link }) {
     }
     input.value = "";
     select(index);
+    center();
   };
   input.oninput = () => input.setCustomValidity("");
   const finder = $("Finder"),
@@ -227,8 +214,7 @@ function mount(el, r, { v, esc, checkShowing, inspect, date, showsOn, link }) {
   function forget() {
     live = chart = null;
     group = [];
-    if (mode === "available") mode = "plain";
-    el.querySelector("[data-mode=available]")?.remove();
+    heat = true;
     $("Found").hidden = true;
     say("");
   }
@@ -239,7 +225,7 @@ function mount(el, r, { v, esc, checkShowing, inspect, date, showsOn, link }) {
       shows
         .map(
           (s, i) =>
-            `<option value="${i}">${esc(s.displayTime)} · ${esc(s.movieTitle.replace(/ \(\d{4}\)$/, ""))} · ${esc(imax(s))}</option>`,
+            `<option value="${i}">${esc(s.displayTime)} · ${esc(film(s))} · ${esc(imax(s))}</option>`,
         )
         .join("");
     fields.show.disabled = $("Submit").disabled = !shows.length;
@@ -321,16 +307,10 @@ function mount(el, r, { v, esc, checkShowing, inspect, date, showsOn, link }) {
       live = pick.result;
       chart = pick.seen;
       group = best?.found.group ?? [];
-      mode = "available";
-      el.querySelector("[data-mode=access]").insertAdjacentHTML(
-        "afterend",
-        '<button data-mode="available">Availability</button>',
-      );
       $("Found").hidden = any && !best;
       $("Found").firstElementChild.innerHTML = best ? link(best.show) : "";
       if (best) {
         selected = group[0];
-        if (camera === "seat") camera = "orbit";
         const view = Math.min(
           ...group.map((i) => seats[i].view.scores.overall),
         );
@@ -355,6 +335,7 @@ function mount(el, r, { v, esc, checkShowing, inspect, date, showsOn, link }) {
               : " Try another showtime or fewer seats."),
         );
       render();
+      center();
     } catch {
       if (!closed) say("Couldn’t check this showing. Please try again.");
     } finally {
@@ -362,178 +343,113 @@ function mount(el, r, { v, esc, checkShowing, inspect, date, showsOn, link }) {
       for (const f of fields) f.disabled = false;
     }
   };
-  function details(i) {
-    const s = seats[i],
-      v = s.view;
-    return `<div class="arScore"><strong>${s.id}</strong><b>${v.scores.overall}<small> / 100</small></b></div>
- <p>${chart ? (chart.get(s.id).status === "A" ? "Available · " : "Unavailable · ") : ""}${s.wheelchair ? "Wheelchair space · " : s.companion ? "Companion · " : ""}${viewReason(v)}</p>
+  function details() {
+    const s = seats[selected],
+      v = s.view,
+      off = Math.round(Math.abs(v.side));
+    const access = s.wheelchair
+      ? "Wheelchair space · "
+      : s.companion
+        ? "Companion seat · "
+        : "";
+    const open = chart
+      ? plan[selected].status === "A"
+        ? "Available · "
+        : "Taken · "
+      : "";
+    return `<div class="arScore"><strong>${s.id}</strong><b>${v.scores.overall}<small> / 100 · ${qualityBand(v.scores.overall).name}</small></b></div>
+ <p>${open}${access}${viewReason(v)}</p>
  <dl>${[
-   ["Screen distance", v.meters.toFixed(1) + " m"],
-   ["Horizontal view", Math.round(v.span) + "°"],
-   ["Tilt to center", Math.round(v.tilt) + "°"],
-   ["Tilt to top", Math.round(v.top) + "°"],
-   [
-     "Off center",
-     Math.abs(v.side).toFixed(1) + "° " + (v.side < 0 ? "left" : "right"),
-   ],
+   ["To the screen", Math.round(v.meters * 3.281) + " ft"],
+   ["Screen fills", Math.round(v.span) + "°"],
+   ["Look up", Math.round(v.top) + "°"],
+   ["Off center", off ? off + "° " + (v.side < 0 ? "left" : "right") : "None"],
  ]
    .map(([k, val]) => `<div><dt>${k}</dt><dd>${val}</dd></div>`)
    .join("")}</dl>`;
   }
-  function hover(i, x, y, speaker = false) {
-    const t = $("Tip");
-    t.hidden = i == null && !speaker;
-    if (t.hidden) return;
-    const s = seats[i];
-    t.innerHTML = speaker
-      ? "Speaker · illustrative placement"
-      : `<b>${s.id} · ${s.view.scores.overall}/100</b><br>${s.view.meters.toFixed(1)} m · ${Math.round(s.view.span)}° wide · ${Math.round(s.view.tilt)}° tilt`;
-    t.style.left =
-      Math.max(4, Math.min(x + 10, $("Box").clientWidth - t.offsetWidth - 4)) +
-      "px";
-    t.style.top = Math.max(4, y - t.offsetHeight - 14) + "px";
+  function paint() {
+    draw(
+      canvas,
+      { map: { layout: { seats: plan } }, movieTitle: live?.movieTitle ?? "" },
+      heat && mode,
+      true,
+      group.map((i) => plan[i]),
+    );
+    // Ring the seat whose details are showing.
+    const spot = canvas.position?.(plan[selected]);
+    if (!spot) return;
+    const c = canvas.getContext("2d");
+    c.strokeStyle = "#ffffff";
+    c.lineWidth = 2;
+    c.beginPath();
+    c.arc(spot.x, spot.y, Math.max(8, canvas.clientWidth / 75), 0, 2 * Math.PI);
+    c.stroke();
+  }
+  function render() {
+    plan.forEach((s) => (s.status = chart ? chart.get(s.id).status : "A"));
+    if (!chart) heat = true;
+    for (const b of el.querySelectorAll("[data-heat],[data-mode]")) {
+      const { heat: h, mode: m } = b.dataset;
+      const on = m ? m === mode : !!+h === heat;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-pressed", on);
+      // There's no availability to show until a showing is checked.
+      if (h === "0") b.disabled = !chart;
+    }
+    el.querySelector(".viewModes").hidden = !heat;
+    $("Inspect").innerHTML = details();
+    $("Note").textContent = live
+      ? `${film(live)} · ${dayName(live.date)} · ${live.displayTime}`
+      : "How good the view is from every seat. Use Find seats to see what’s open.";
+    const key = heat
+      ? bands.map(({ name, color, min }, i) => [
+          color,
+          `${name} ${i ? min + "–" + (bands[i - 1].min - 1) : min + "+"}`,
+        ])
+      : [[seatColors.available, "Available"]];
+    if (group.length) key.unshift([seatColors.chosen, "Your seats"]);
+    $("Key").innerHTML =
+      key.map(([c, l]) => `<span style="--c:${c}">${l}</span>`).join("") +
+      (chart ? `<i>${heat ? "Faded seats" : "The rest"} are taken</i>` : "");
+    paint();
+  }
+  // On a phone the map is wider than the screen, so bring the seat into view.
+  function center() {
+    const spot = canvas.position?.(plan[selected]);
+    if (spot) $("Map").scrollLeft = spot.x - $("Map").clientWidth / 2;
   }
   function select(i) {
     selected = i;
-    hover();
     render();
   }
-  function render() {
-    const flat = camera === "map";
-    $("Split").hidden = camera !== "seat" || pin === null;
-    if (!$("Split").hidden)
-      $("Split").innerHTML =
-        `<span>${seats[pin].id}</span><span>${seats[selected].id}</span>`;
-    $("Canvas").hidden = flat;
-    $("Map").hidden = !flat;
-    $("Overlay").hidden = $("Nav").hidden = flat;
-    for (const b of el.querySelectorAll(
-      "[data-camera],[data-mode],[data-ratio]",
-    )) {
-      const d = b.dataset;
-      b.setAttribute(
-        "aria-pressed",
-        d.camera === camera || d.mode === mode || +d.ratio === ratio,
-      );
-      if (d.camera) b.disabled = failed && d.camera !== "map";
-    }
-    el.querySelector("[data-option=pov]").disabled = failed;
-    $("Inspect").innerHTML = details(selected);
-    $("Pinned").innerHTML = pin === null ? "" : details(pin);
-    el.querySelector("[data-option=pin]").textContent =
-      pin === null ? "Compare this seat" : "Clear comparison";
-    $("Note").textContent =
-      (failed
-        ? "3D unavailable on this device. "
-        : flat
-          ? ""
-          : !model
-            ? "Loading 3D… "
-            : camera === "orbit"
-              ? "Drag to rotate. "
-              : "") +
-      "Select a position to inspect its estimated view. " +
-      (live
-        ? live.movieTitle + " · " + live.displayTime + " · " + date
-        : "Use Find seats for live availability.");
-    $("Legend").innerHTML = (
-      mode === "available"
-        ? [
-            ["#50baff", "Available"],
-            ["#444956", "Unavailable"],
-          ]
-        : mode === "plain"
-          ? []
-          : mode === "access"
-            ? [
-                ["#44caff", "Wheelchair"],
-                ["#c997ff", "Companion"],
-              ]
-            : [
-                ["#f57676", "0–39"],
-                ["#f5ac55", "40–59"],
-                ["#9986e8", "60–79"],
-                ["#49afee", "80–94"],
-                ["#3ae4be", "95–100"],
-              ]
-    )
-      .map(([c, l]) => `<span><i style="background:${c}"></i>${l}</span>`)
-      .join("");
-    if (flat) {
-      if (!$("Map").children.length)
-        $("Map").innerHTML =
-          `<div>SCREEN</div>${seats.map((s, i) => `<button aria-label="${s.id}" data-seat="${i}" style="left:${50 + s.x * 3.9}%;top:${12 + s.i * 6.9}%"></button>`).join("")}`;
-      $("Map")
-        .querySelectorAll("button")
-        .forEach((b, i) => {
-          b.style.background = seatColor(seats[i], mode, chart);
-          b.dataset.pin = i === pin;
-          b.dataset.found = group.includes(i);
-          b.setAttribute("aria-pressed", i === selected);
-        });
-    } else
-      model?.update({
-        pin,
-        group,
-        chart,
-        seats,
-        selected,
-        mode,
-        camera,
-        ratio,
-        light,
-        measure,
-      });
-  }
-  $("Map").onpointermove = (e) => {
-    const i = e.target.dataset.seat;
-    const rect = $("Box").getBoundingClientRect();
-    hover(i, e.clientX - rect.left, e.clientY - rect.top);
+  canvas.onclick = (e) => {
+    const i = plan.indexOf(canvas.locate?.(e.offsetX, e.offsetY));
+    if (i >= 0) select(i);
   };
-  $("Box").onpointerleave = () => hover();
+  canvas.onpointermove = (e) => {
+    if (e.pointerType === "touch") return;
+    const i = plan.indexOf(canvas.locate?.(e.offsetX, e.offsetY));
+    canvas.style.cursor = i < 0 ? "" : "pointer";
+    if (i >= 0 && i !== selected) select(i);
+  };
   el.onclick = (e) => {
     const b = e.target.closest("button");
     if (!b) return;
     const d = b.dataset;
-    hover();
-    if (d.option === "open") return inspect(live);
-    if (d.camera) camera = d.camera;
-    if (d.mode) mode = d.mode;
-    if (d.ratio) {
-      ratio = +d.ratio;
-      seats = hallSeats(r, ratio);
-    }
-    if (d.step) selected = (selected + +d.step + seats.length) % seats.length;
-    if (d.seat) selected = +d.seat;
-    if (d.zoom) return model?.zoom(+d.zoom);
-    if (d.option === "pin") {
-      pin = pin === null ? selected : null;
-      if (pin !== null) selected = selected ? selected - 1 : 1;
-    }
-    if (d.option === "pov") camera = "seat";
-    if (d.option === "light") b.setAttribute("aria-pressed", (light = !light));
-    if (d.option === "measure")
-      b.setAttribute("aria-pressed", (measure = !measure));
+    if ("open" in d) return inspect(live);
+    if (d.heat) heat = d.heat === "1";
+    else if (d.mode) mode = d.mode;
+    else return;
     render();
   };
   render();
-  const modulePath = "./hall-3d.js";
-  import(modulePath)
-    .then(({ createHall }) => {
-      if (closed) return;
-      model = createHall($("Canvas"), seats, select, hover, $("Split"));
-      render();
-    })
-    .catch((err) => {
-      if (closed) return;
-      console.warn("3D preview unavailable", err);
-      failed = true;
-      camera = "map";
-      render();
-    });
+  center();
+  const observer = new ResizeObserver(paint);
+  observer.observe(canvas);
   return () => {
     closed = true;
     controller.abort();
-    model?.dispose();
+    observer.disconnect();
   };
 }
