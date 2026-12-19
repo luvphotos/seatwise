@@ -77,15 +77,13 @@
   margin: 26px 0 20px;
 }
 .vgChips,
-.vgDates,
-.vgRooms {
+.vgDates {
   gap: 7px;
   overflow: auto;
   scrollbar-width: thin;
 }
 .vgChips button,
-.vgDates button,
-.vgRooms button {
+.vgDates button {
   flex: none;
   border-radius: 99px;
   background: transparent;
@@ -94,12 +92,12 @@
   padding: 10px 16px;
   min-height: 38px;
 }
-.vg :is(.vgChips, .vgDates, .vgRooms) button[aria-pressed="true"] {
+.vg :is(.vgChips, .vgDates) button[aria-pressed="true"] {
   background: var(--action);
   color: var(--on-action);
   border-color: var(--action);
 }
-.vg :is(.vgChips, .vgDates, .vgRooms) button:hover {
+.vg :is(.vgChips, .vgDates) button:hover {
   border-color: var(--outline);
   background: var(--pale);
 }
@@ -359,8 +357,7 @@
   margin: 16px 0 10px;
   position: relative;
 }
-.vgDates button,
-.vgRooms button {
+.vgDates button {
   border-radius: 10px;
   padding: 10px 13px;
 }
@@ -453,63 +450,6 @@
   align-items: center;
   gap: 5px;
 }
-.vgRooms {
-  display: flex;
-  padding-bottom: 6px;
-}
-.vgSpec {
-  display: grid;
-  grid-template-columns: 1.5fr 1fr;
-  grid-auto-flow: column;
-  grid-template-rows: auto auto;
-  gap: 4px;
-  padding: 14px 0;
-}
-.vgSpec strong {
-  font-size: 18px;
-}
-.vgSpec span {
-  font-size: 12px;
-  color: var(--muted);
-}
-.vgRows {
-  background: var(--field);
-  border-radius: 12px;
-  padding: 14px 16px;
-}
-.vgScreen {
-  display: block;
-  text-align: center;
-  color: var(--muted);
-  font-size: 9px;
-  letter-spacing: 0.24em;
-  border-top: 2px solid var(--outline);
-  padding: 5px 0 10px;
-}
-.vgRows div {
-  display: grid;
-  grid-template-columns: 14px 1fr 22px;
-  align-items: center;
-  gap: 9px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  font-size: 11px;
-  line-height: 1.7;
-}
-.vgRows i {
-  background: var(--outline);
-  display: block;
-  border-radius: 4px;
-  width: var(--width);
-  height: 6px;
-}
-.vgRows .vgBest {
-  font-weight: 750;
-  color: var(--share);
-}
-.vgBest i {
-  background: var(--share);
-}
 @media (max-width: 1100px) {
   #vgCards {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -554,8 +494,7 @@
     margin: 14px 0;
   }
   .vgChips,
-  .vgDates,
-  .vgRooms {
+  .vgDates {
     scrollbar-width: none;
   }
   .vgLayout {
@@ -682,4 +621,449 @@
   .vgDetails {
     min-width: 0;
   }
+}
+
+.vgActions {
+  flex-wrap: wrap;
+}
+.vgActions .hallLink {
+  background: #183558;
+  color: #d4eaff;
+  border: 1px solid #557398;
+}
+.ar p,
+.arCards a > span,
+.arScale span,
+.arFacts span,
+.arLegend {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.ar p {
+  margin: 8px 0 16px;
+}
+.arHero {
+  display: flex;
+  align-items: center;
+  min-height: 260px;
+  margin: 26px 0;
+  padding: clamp(20px, 4vw, 64px);
+  background:
+    linear-gradient(95deg, #040b18 3%, #08172cdc 34%, transparent 78%),
+    url(hall-sky.webp) center 49% / cover;
+  border-radius: 22px;
+  color: white;
+}
+.arHero b {
+  letter-spacing: 2px;
+  color: #91dbff;
+  font-size: 12px;
+}
+.arHero h2 {
+  font-size: clamp(34px, 5vw, 68px);
+  margin: 10px 0 20px;
+}
+.arHero span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+}
+.arCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr));
+  gap: 14px;
+}
+.arCards a {
+  position: relative;
+  display: grid;
+  gap: 12px;
+  padding: 22px 32px 22px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.arCards a:hover {
+  background: var(--pale);
+  border-color: var(--outline);
+}
+.arCards a > div {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 17px;
+}
+.arCards svg {
+  position: absolute;
+  right: 12px;
+  top: calc(50% - 9px);
+}
+.arCards b {
+  font-size: 13px;
+}
+.vgDetails .arCards a {
+  padding: 14px 24px 14px 0;
+  gap: 5px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.arFacts,
+.arSettings,
+.arLegend,
+.arTools,
+.arChoices,
+.arStep,
+.arOverlay,
+.arNav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.arFacts {
+  margin: 24px 0 30px;
+  gap: 16px 44px;
+}
+.arFacts strong,
+.arScale strong {
+  display: block;
+  font-size: 19px;
+  color: var(--ink);
+}
+.arViewer,
+.arColumns section {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: clamp(14px, 2vw, 26px);
+  min-width: 0;
+}
+.arViewer button,
+.arChoices button {
+  border: 1px solid var(--line);
+  background: var(--field);
+  color: var(--ink);
+  font-size: 13px;
+  border-radius: 10px;
+  min-height: 38px;
+  padding: 7px 12px;
+}
+.arViewer button:hover,
+.arChoices button:hover {
+  border-color: var(--muted);
+}
+.arViewer button[aria-pressed="true"],
+.arChoices button[aria-pressed="true"] {
+  background: var(--action);
+  color: var(--on-action);
+}
+.arStage,
+.arColumns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 22px;
+  margin-top: 18px;
+}
+.arColumns {
+  grid-template-columns: 1fr 1fr;
+}
+.arColumns > div {
+  min-width: 0;
+}
+.arColumns section {
+  margin-bottom: 18px;
+}
+.arBox {
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 35%, #1c2a42, #070b12 80%);
+  height: clamp(440px, 44vw, 630px);
+  border-radius: 14px;
+}
+.arCanvas,
+.arCanvas canvas,
+.arMap {
+  width: 100%;
+  height: 100%;
+}
+.arOverlay,
+.arNav,
+.arTip {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+}
+.arNav {
+  top: auto;
+  bottom: 12px;
+}
+.arBox button,
+.arTip {
+  background: #101721e6;
+  border: 1px solid #ffffff36;
+  color: white;
+}
+.arTip {
+  pointer-events: none;
+  z-index: 2;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.6;
+  padding: 9px 13px;
+}
+.arMap {
+  position: relative;
+}
+.arMap div {
+  position: absolute;
+  top: 3%;
+  width: 90%;
+  left: 5%;
+  text-align: center;
+  letter-spacing: 5px;
+  color: #d0d9ef;
+  border-top: 2px solid #9cc2ef;
+  font-size: 11px;
+}
+.arMap button {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 1.94%;
+  height: 4.5%;
+  min-height: 0;
+  border-radius: 25%;
+  padding: 0;
+  border: 0;
+}
+.arMap button:is(:hover, [aria-pressed="true"]) {
+  outline: 2px solid white;
+}
+.arScore,
+.arStage dl div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.arScore strong {
+  font-size: 28px;
+  letter-spacing: -0.04em;
+}
+.arScore b,
+.arRows .arBest {
+  color: light-dark(#007c6e, #5de2ca);
+}
+.arStage dl div,
+.arRows > div {
+  border-bottom: 1px solid var(--line);
+  padding: 11px 0;
+}
+.arStage dt {
+  color: var(--muted);
+}
+.arStage dd {
+  margin: 0;
+  font-weight: 600;
+}
+.arStep button:nth-child(2) {
+  flex: 1;
+}
+.arStage [data-option="pin"] {
+  margin: 8px 0 18px;
+  width: 100%;
+}
+.arViewer .arNote {
+  font-size: 13px;
+  margin: 14px 0 22px;
+}
+.arSettings {
+  gap: 22px;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.arSettings h3 {
+  font-size: 15px;
+  margin: 0 0 12px;
+}
+.arLegend {
+  margin-top: 8px;
+  gap: 12px;
+  font-size: 12px;
+}
+.arLegend i {
+  display: inline-block;
+  height: 9px;
+  width: 9px;
+  border-radius: 3px;
+  margin-right: 5px;
+}
+.arRows > div {
+  display: grid;
+  grid-template-columns: 10% 38% 22% 16% 14%;
+  align-items: center;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.arRows > div :first-child {
+  text-align: left;
+}
+.arRows > div span:first-of-type {
+  position: relative;
+}
+.arRows i {
+  position: absolute;
+  left: 0;
+  height: 100%;
+  border-radius: 4px;
+  background: currentColor;
+  opacity: 0.22;
+}
+.arScale {
+  display: flex;
+  gap: 16px;
+  align-items: end;
+  margin: 18px 0;
+}
+.arScale > div {
+  flex: 1;
+  text-align: center;
+}
+.arScale i {
+  display: block;
+  background: linear-gradient(155deg, #88d7f9, #2963bf);
+  border-radius: 4px;
+  margin: 0 auto 10px;
+}
+.arScale div + div i {
+  background: linear-gradient(155deg, #e1b1ff, #8757cd);
+}
+.arScale span {
+  display: block;
+  font-size: 12px;
+  min-height: 38px;
+}
+.arChoices {
+  max-height: 185px;
+  overflow: auto;
+}
+.arChoices button {
+  text-align: left;
+}
+.ar [hidden] {
+  display: none !important;
+}
+@media (max-width: 920px) {
+  .arStage,
+  .arColumns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .arBox {
+    height: clamp(325px, 80vw, 490px);
+  }
+  .arViewer button {
+    font-size: 12px;
+    padding: 6px 9px;
+  }
+  .arMap button {
+    padding: 0;
+  }
+  .arFacts {
+    gap: 14px 24px;
+  }
+  .arFacts strong,
+  .arScale strong {
+    font-size: 16px;
+  }
+  .arRows > div {
+    font-size: 11px;
+  }
+  .arStage {
+    gap: 14px;
+  }
+  .arStage dl div {
+    padding: 7px 0;
+  }
+  .arHero {
+    min-height: 210px;
+  }
+  .arHero h2 {
+    text-shadow: 0 2px 14px #000;
+  }
+}
+.arFind {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+.arFind input {
+  min-width: 0;
+  flex: 1;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--page);
+  color: var(--ink);
+  font-size: 16px;
+}
+.arPicks,
+.arShows:not(:empty) {
+  margin-bottom: 20px;
+}
+.arPicks h3,
+.arShows h3 {
+  font-size: 15px;
+  margin-bottom: 10px;
+}
+.arShows button {
+  text-align: left;
+}
+.arShows [data-option="open"] {
+  margin-top: 10px;
+}
+.arShows[aria-busy] {
+  opacity: 0.65;
+}
+.arMap button[aria-pressed="true"] {
+  outline: 2px solid #ffcf65;
+}
+
+.arSplit {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  pointer-events: none;
+  align-items: center;
+}
+.arSplit span {
+  position: relative;
+  text-align: center;
+  flex: 1;
+  height: 100%;
+  padding-top: 65px;
+  font-size: 15px;
+  font-weight: 700;
+  color: white;
+  text-shadow: 0 1px 4px #000;
+}
+.arSplit span + span {
+  border-left: 2px solid #d6e4ff66;
+}
+.arSplit.stacked {
+  flex-direction: column;
+  align-items: stretch;
+}
+.arSplit.stacked span {
+  padding-top: 42px;
+}
+.arSplit.stacked span + span {
+  border-left: 0;
+  border-top: 2px solid #d6e4ff66;
+  padding-top: 6px;
+}
+.arMap button[data-pin="true"] {
+  outline: 2px solid #bfaaff;
 }

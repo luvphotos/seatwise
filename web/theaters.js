@@ -1,9 +1,10 @@
-import { buildDirectory, guideRows } from "./theater-guide.mjs";
+import { showRooms, roomLinks } from "./auditoriums.js";
+import { buildDirectory } from "./theater-guide.mjs";
 import { save, stored } from "./settings.mjs";
 
 const $ = (id) => document.getElementById(id);
 const count = (n, label) => n + " " + label + (n === 1 ? "" : "s");
-const profileId = () => location.hash.slice("#theaters/".length);
+const profileId = () => location.hash.slice("#theaters/".length).split("/")[0];
 const picture = (m) => /^https:\/\/images\.fandango\.com\//.test(m.poster);
 const filters = [
   "All",
@@ -124,30 +125,7 @@ export function createTheaters({
     cards();
     scrollTo(0, lastScroll);
   }
-  function room(v, i) {
-    const r = v.rooms[i],
-      rows = guideRows(r);
-    const best = rows.reduce((a, b) => (!a || b.score > a.score ? b : a), null);
-    const recommended = rows.filter((row) => row.score === best.score);
-    const suggestion =
-      recommended.length === 1
-        ? "row " + best.label
-        : "rows " +
-          new Intl.ListFormat("en", { type: "disjunction" }).format(
-            recommended.map((r) => r.label),
-          );
-    $("vgRoomInfo").innerHTML = `<div class="vgSpec">
-      <strong>${r.screen.join(" × ")} m</strong><span>Screen size</span>
-      <strong>${r.seats}</strong><span>Listed seats</span></div>
-      ${
-        best
-          ? `<div class="vgRows"><span class="vgScreen">SCREEN</span>${rows.map((row) => `<div class="${row.score === best.score ? "vgBest" : ""}" title="Row ${row.label} · ${Math.round(row.span)}° horizontal view">${row.label}<i style="--width:${row.score}%"></i>${row.score}</div>`).join("")}</div>
-      <p><b>Try ${suggestion} near the center.</b> In row ${best.label}, the screen spans about ${Math.round(best.span)}° from ${best.meters.toFixed(1)} m away.</p>
-      <p>Scores estimate the view from the center of each row out of 100. The live layout may differ.</p>`
-          : "<p>Row measurements aren’t available for this screen.</p>"
-      }
-      <a class="link" target="_blank" rel="noopener noreferrer" href="${esc(r.source)}">Screen data ${icon("arrow-up-right", 14)}</a>`;
-  }
+  let releaseRoom;
   function times(movie) {
     const groups = new Map();
     for (const show of movie.shows) {
@@ -177,12 +155,12 @@ export function createTheaters({
         <div class="vgIdentity">
           <div class="vgDistance">${icon("map-pin", 16)}${[v.area && v.miles != null ? esc(v.area) : "", distance(v)].filter(Boolean).join(" · ")}</div>
           <h1>${esc(v.name)}</h1><p>${esc(address)}</p>
-          <div class="vgActions"><a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}" target="_blank" rel="noopener noreferrer">${icon("arrow-up-right")}Directions</a>${favorite(v, true)}</div>
+          <div class="vgActions"><a href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(address)}" target="_blank" rel="noopener noreferrer">${icon("arrow-up-right")}Directions</a>${favorite(v, true)}${v.rooms.length ? `<a class="hallLink" href="#theaters/${v.slug}/rooms">${icon("armchair", 18)}Auditoriums</a>` : ""}</div>
         </div>
       </div>
       <div class="vgTabs" role="group" aria-label="Theater details">
       <button aria-pressed="true" data-tab="times">Showtimes</button>
-      ${v.rooms.length ? '<button aria-pressed="false" data-tab="rooms">Room guide</button>' : ""}
+      ${v.rooms.length ? '<button aria-pressed="false" data-tab="rooms">Auditoriums</button>' : ""}
       <button aria-pressed="false" data-tab="info">Theater info</button></div>
       <div class="vgLayout" data-tab="times"><section class="vgSchedule"><h2>Showtimes</h2>
         ${dayBar()}<p>Select a showtime to open its seat map.</p>
@@ -214,20 +192,34 @@ export function createTheaters({
         <p>Features vary by auditorium and showing.</p>
         ${tel ? `<a class="link" href="tel:${tel}">${esc(v.phone)}</a>` : ""}
         ${v.url ? `<a class="link" target="_blank" rel="noopener noreferrer" href="${esc(v.url)}">Fandango listing ${icon("arrow-up-right", 14)}</a>` : ""}</section>
-        ${v.rooms.length ? `<section><h2>Auditorium guide</h2><div class="vgRooms">${v.rooms.map((r, i) => `<button data-room="${i}" aria-pressed="${i === 0}">${r.room ? "Room " + r.room + " · " : ""}${esc(r.format)}</button>`).join("")}</div><div id="vgRoomInfo"></div></section>` : ""}
+        ${v.rooms.length ? `<section><h2>Auditoriums</h2>${roomLinks(v, esc, icon, true)}</section>` : ""}
       </div></div>
     </section>`;
-    if (v.rooms.length) room(v, 0);
+
     const selected = root.querySelector("[data-day][aria-pressed=true]");
     selected.parentElement.scrollLeft =
       selected.offsetLeft - selected.parentElement.offsetLeft;
   }
   function navigate() {
+    releaseRoom?.();
+    releaseRoom = null;
     const slug = profileId();
     if (!data) return;
     if (!slug) return index();
     const v = directory.find((v) => v.slug === slug);
-    if (v) profile(v);
+    const [, , section, id] = location.hash.split("/");
+    if (v?.rooms.length && section === "rooms")
+      releaseRoom = showRooms({
+        root,
+        v,
+        id,
+        icon,
+        esc,
+        checkShowing,
+        inspect,
+        date,
+      });
+    else if (v) profile(v);
     else
       root.innerHTML = `<div class="vgEmpty"><h2>This theater isn’t in the current listings.</h2><a class="link" href="#theaters">All theaters</a> <button data-place>Change area</button></div>`;
     scrollTo(0, 0);
@@ -325,11 +317,6 @@ export function createTheaters({
       date = d.day;
       return refresh(false);
     }
-    if (d.room) {
-      for (const btn of root.querySelectorAll("[data-room]"))
-        btn.setAttribute("aria-pressed", btn === b);
-      return room(v, +d.room);
-    }
     if (d.movie)
       return choose({
         movie: v.films[+d.movie].title,
@@ -346,6 +333,7 @@ export function createTheaters({
     navigate,
     refresh,
     stop() {
+      releaseRoom?.();
       request++;
       controller.abort();
       root.removeEventListener("click", click);
