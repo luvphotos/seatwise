@@ -646,3 +646,15 @@ test("a format the person rules out leaves the whole search", async () => {
   const engine = await tools.refine(tools.brief(), new AbortController().signal);
   assert.equal(engine.candidates.length, 1);
 });
+
+test("a seat type narrows the formats instead of widening them", async () => {
+  const seats = "Reserved seating, Reclining seats";
+  const { tools } = setup([
+    show(1, { format: "IMAX", formats: ["IMAX"], amenities: seats }),
+    show(2, { format: "IMAX", formats: ["IMAX"], amenities: "Reserved seating" }),
+    show(3, { format: "Standard", formats: ["Standard"], amenities: seats }),
+  ]);
+  const find = (formats) => tools.tools.find_showtimes({ movie: "Example Movie", formats });
+  assert.match(await find(["IMAX", "Recliners"]), /Showtimes 1–1 of 1/);
+  assert.match(await find(["Recliners"]), /of 2/);
+});

@@ -4,7 +4,7 @@
 import { draftNote, draftReply } from "./reply-stream.mjs";
 import { clock, combine, spread } from "./ai-filters.mjs";
 import { everyShowtime, plan, investigator } from "./seat-agent.mjs";
-import { attributes, experienceAllowed } from "./experience.mjs";
+import { attributes, categories, experienceAllowed } from "./experience.mjs";
 import { dateRange, hasOpenCaptions } from "./listings.mjs";
 import { roomScore } from "./ranking.mjs?v=5";
 import { groupLabel, placementName, runsFor } from "./grouping.mjs";
@@ -474,6 +474,11 @@ export function createTools({
   function testsFor({ theaters, avoid = [], earliest, latest, formats, without = [], captions }) {
     const names = theaters.map(normalize);
     const out = avoid.map(normalize).filter(Boolean);
+    // A seat type narrows the formats. "IMAX" with "Recliners" needs both.
+    const seats = formats.filter((f) => categories.Seating.includes(f));
+    const screens = formats.filter((f) => !categories.Seating.includes(f));
+    const any = (s, wanted) =>
+      !wanted.length || wanted.some((f) => attributes(s).has(f));
     return {
       theater: (s) =>
         !names.length || names.some((n) => normalize(s.name).includes(n)),
@@ -481,7 +486,8 @@ export function createTools({
         !out.some((n) => normalize(s.name + " " + (s.address ?? "")).includes(n)),
       "start time": (s) =>
         (!earliest || s.time >= earliest) && (!latest || s.time <= latest),
-      format: (s) => !formats.length || formats.some((f) => attributes(s).has(f)),
+      format: (s) => any(s, screens),
+      "seat type": (s) => any(s, seats),
       "the formats left out": (s) => experienceAllowed(s, without),
       captions: (s) =>
         captions === "include" || hasOpenCaptions(s) === (captions === "only"),

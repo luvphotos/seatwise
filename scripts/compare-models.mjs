@@ -103,6 +103,10 @@ const brand = (s) => s.name.match(/^(AMC|Regal|Cinemark|Alamo Drafthouse|Showcas
 const chat = (t) => [t.calls.some((c) => c !== "show_results") && "searched instead of answering", !t.reply && "no reply"];
 const found = (t) => [!t.searched && "never checked seats", !t.matches.length && "no picks"];
 const every = (t, test, problem) => t.matches.some((m) => !test(m)) && problem;
+const inAreas = (t) => [
+  t.brief?.areas?.slice().sort().join() !== "Nassau,Queens,Suffolk" && "searched " + (t.brief?.areas?.join() || "a circle around " + t.brief?.zip),
+  t.board.some((r) => !["Nassau", "Queens", "Suffolk"].includes(r.area)) && "showed theaters outside the areas",
+];
 const has = (m, format) => [...(m.formats ?? []), m.format, m.amenities].join(" ").includes(format);
 const chats = [
   ["Question", [["whats the best thing after dolby cinmea?", chat]]],
@@ -135,6 +139,18 @@ const chats = [
       (t) => [...found(t), t.board.some((r) => /Majestic/.test(r.name)) && "crossed the Sound to Connecticut"]],
     ["no 3d",
       (t) => [...found(t), t.board.some((r) => has(r, "3D")) && "left 3D showings on the board", !t.brief?.without?.includes("3D") && "didn't set the filter", t.board.some((r) => /Majestic/.test(r.name)) && "crossed the Sound to Connecticut"]],
+  ], { zip: "11375", radius: "15", movie: "Avengers: Doomsday (2026)" }],
+  ["Recliners", [
+    ["avengers doomsday dec 25 to 27 around forest hills, no 3d. 5 of us, 2 and 3 split, center",
+      (t) => [...found(t), t.board.some((r) => has(r, "3D")) && "left 3D showings on the board"]],
+    ["i prefer recliners",
+      (t) => [...found(t), t.board.some((r) => !/reclin/i.test(r.amenities ?? "")) && "left rooms without recliners on the board", t.board.some((r) => has(r, "3D")) && "brought 3D back"]],
+  ], { zip: "11375", radius: "5", movie: "Avengers: Doomsday (2026)" }],
+  ["Named areas", [
+    ["avengers doomsday dec 25 to 27 nassau sufflok and queens, 5 of us 2 and 3 split, center, no 3d",
+      (t) => [...found(t), ...inAreas(t)]],
+    ["i prefer recliners", (t) => [...found(t), ...inAreas(t)]],
+    ["anything in farmingdale?", (t) => [...found(t), ...inAreas(t)]],
   ], { zip: "11375", radius: "15", movie: "Avengers: Doomsday (2026)" }],
   ["Every date", [["show me every date dune is playing near 10001, 2 seats",
     (t) => [...found(t), every(t, (m) => /Dune/.test(m.movieTitle), "wrong movie"), !(Date.parse(t.brief?.end) - Date.parse(today) > 120 * 86400000) && "stopped too early"]]]],
