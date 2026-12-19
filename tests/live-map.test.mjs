@@ -49,3 +49,13 @@ test("long linked rows keep using the provider's links", () => {
   assert.equal(map.pairs, undefined);
   assert.equal(groups(map, 5).length, 0);
 });
+
+test("a sold-out showing without a map keeps its reason", () => {
+  assert.deepEqual(normalizeMap("v2-x", { seats: [], soldOut: true }, 5), {
+    id: "v2-x",
+    unavailable: true,
+    soldOut: true,
+    checked: 5,
+  });
+  assert.equal("soldOut" in normalizeMap("v2-x", { seats: [] }, 5), false);
+});

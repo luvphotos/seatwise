@@ -279,6 +279,13 @@ export function createTheaters({
     try {
       const result = await checkShowing(s, signal);
       if (!button.isConnected || signal.aborted) return;
+      if (result.soldOut) {
+        button.classList.add("soldOut");
+        button.setAttribute("aria-label", s.displayTime + " · Sold out");
+        button.innerHTML = `${esc(s.displayTime)}<small>Sold out</small>`;
+        status.textContent = `${s.displayTime} is sold out, so there’s no seat map to show.`;
+        return;
+      }
       status.textContent = "";
       inspect(result);
     } catch {

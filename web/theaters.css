@@ -403,6 +403,9 @@
 .vgTimes button:hover {
   border-color: var(--blue);
 }
+.vgTimes button.soldOut {
+  color: var(--muted);
+}
 .vgTimes small {
   font-size: 11px;
   color: var(--muted);

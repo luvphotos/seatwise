@@ -10,7 +10,7 @@ Home lists nearby movies for today, tomorrow, the weekend or the next seven days
 
 The location button in the top bar takes your current location, a ZIP code and radius, or New York areas. It sets the same location that the filters and AI search use. Until you choose one, Home shows only movies, formats and scores, and **Find seats** asks for it first. **Use my location** sends coordinates rounded to about a block, which OpenStreetMap turns into a ZIP code.
 
-The IMAX 70mm schedule includes only showings labeled IMAX 70mm. Opening Home requests listings, with no seat maps. **View seats** opens that showing's map, even when it's sold out. A missing map means availability is unknown.
+The IMAX 70mm schedule includes only showings labeled IMAX 70mm. Opening Home requests listings, with no seat maps. **View seats** opens that showing's map. Fandango stops sharing the map once a showing sells out, so those say **Sold out**. The Lincoln Square IMAX page shows every seat as taken instead. A missing map means availability is unknown.
 
 [Home](web/home.js) links to official trailers. Its large pictures come from [Disney](https://movies.disney.com/avengers-doomsday) and [Lionsgate](https://hungergames.movie/), plus `web/dune-standoff.webp` for Dune. A movie without wide artwork, or whose picture stops loading, uses its poster. Add artwork and trailers to `artwork` in `web/home.js`. The Rotten Tomatoes and Metacritic scores are a dated snapshot entered by hand, and each links to its source. Update the date alongside them, and check the release year on both pages because older films share some titles. Their names appear as text because Rotten Tomatoes asks sites to request permission before using its logos. Movies without verified scores still appear.
 

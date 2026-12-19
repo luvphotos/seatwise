@@ -385,8 +385,8 @@ export function createHome({
       try {
         const result = await checkShowing(shows[+button.dataset.check], signal);
         if (signal.aborted) return;
-        button.textContent = "View seats";
-        inspect(result);
+        button.textContent = result.soldOut ? "Sold out" : "View seats";
+        if (!result.soldOut) inspect(result);
       } catch {
         button.textContent = "Couldn’t load · Retry";
       } finally {

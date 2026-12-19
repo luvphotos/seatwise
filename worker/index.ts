@@ -46,12 +46,17 @@ async function data(
     signal: AbortSignal.timeout(12000),
   });
   if (!result.ok) {
-    if (
-      isMap &&
-      ([404, 410].includes(result.status) ||
-        (await result.text()).includes("GeneralAdmissionShowtimeError"))
-    )
-      return Response.json({ seats: [] });
+    if (isMap) {
+      const reason = await result.text();
+      // Listings can still call a showing available after it sells out.
+      if (reason.includes("PerformanceSoldOut"))
+        return Response.json({ seats: [], soldOut: true });
+      if (
+        [404, 410].includes(result.status) ||
+        reason.includes("GeneralAdmissionShowtimeError")
+      )
+        return Response.json({ seats: [] });
+    }
     if (url.hostname === "api.zippopotam.us" && result.status === 404)
       return error("Check the ZIP code and try again.");
     return error("The provider is unavailable. Try again shortly.", 502);

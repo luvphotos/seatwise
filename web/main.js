@@ -2782,6 +2782,8 @@ async function checkShowing(show, signal) {
     const res = await api("maps", { ids: [show.id], refresh: false }, signal);
     map = JSON.parse((await res.text()).trim());
   }
+  // Fandango gives no seat map once a showing sells out.
+  if (map?.soldOut) return { ...show, soldOut: true };
   if (!map?.layout) throw Error("Map unavailable");
   await auditoriums.ready;
   prepare(map);

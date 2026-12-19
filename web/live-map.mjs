@@ -2,7 +2,13 @@
 // when present. A pair of consecutive seat numbers can straddle an aisle.
 export function normalizeMap(id, data, checked) {
   const seats = data.seats;
-  if (!seats?.length) return { id, unavailable: true, checked };
+  if (!seats?.length)
+    return {
+      id,
+      unavailable: true,
+      ...(data.soldOut ? { soldOut: true } : {}),
+      checked,
+    };
   const { backgroundSvg } = data;
   let {
     backgroundWidth: width,

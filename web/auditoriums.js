@@ -240,6 +240,15 @@ function mount(el, r, { v, esc, checkShowing, inspect, showsOn, link }) {
     try {
       const result = await checkShowing(show, controller.signal);
       if (stale()) return;
+      // Sold-out showings come without a map, but this room's seats are known.
+      if (result.soldOut) {
+        live = result;
+        chart = new Map(seats.map((s) => [s.id, { status: "R" }]));
+        heat = false;
+        say("This showing is sold out.");
+        render();
+        return;
+      }
       const seen = matchChart(r, seats, result.map);
       if (!seen) {
         say(
