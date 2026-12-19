@@ -73,7 +73,7 @@ Updated 2026-12-19. Replace this section when it changes. Git keeps the history.
 - **Known gap:** Claude answers from the dozen or so maps it checks, before the rest are in. Its "best" can score below a later match (85% against 91% in the split test), and it said shows were mostly sold out when 121 of 122 had two seats together.
 - **Not tested live:** asking for open captions.
 - **To roll back:** `5de372a`, Worker version `6eb2c734-8c0e-4827-98d8-33a052adff90`, is the version before this one. Ask the owner first.
-- **Branches:** `claude/magical-fermi-v64onl` is ahead of `main`, and the live site runs from it. Ask the owner before merging.
+- **Branches:** `main` was brought up to date with `claude/magical-fermi-v64onl` on Dec 19, and the live site matches it. Ask the owner before merging again.
 - **Keep every tool field required** in `worker/assistant.ts`. When the dates were optional, Claude kept leaving them out and repeated the same search.
 - **Quick search replies verified with the real model:** two Dolby Cinema seats near Dix Hills, center, after 12 PM, Saturday or Sunday, gave two Dune picks in 12 s, and the reply streamed in. Anthropic accepts `eager_input_streaming` with `strict`.
 - **Two agents deployed `c631843` about a second apart**, so `2a980572-549c-45ce-9a58-8210733fcc5a` is the same code. Before deploying, check that `HEAD` is the commit you mean to ship and that nobody else is working on the branch.
