@@ -64,7 +64,7 @@ Anyone with the link can search and open seat maps without an account. Saved scr
 
 ### Quick search
 
-Use the **Filters / AI** switch above the side panel to change how you search. Each mode keeps its own results, so switching never changes the other. In **AI** mode, try “Find five seats in Manhattan south of CCNY. Two of us want to sit together in the center. The other three can sit anywhere.” Tap a result to inspect the actual seat map. Clear chat to start over.
+Use the **Filters / AI** switch above the side panel to change how you search. Each mode keeps its own results, so switching never changes the other. In **AI** mode, try “Find five seats in Manhattan south of CCNY. Two of us want to sit together in the center. The other three can sit anywhere.” Tap a result to inspect the actual seat map. **New chat** starts over, and **History** reopens or deletes past chats. The last 30 are saved in your browser only.
 
 **Claude’s filters** lists what Claude searched for: movie, dates, place, times, formats, theaters to include or leave out, group size and seating rules. The results show only showtimes that fit them. After Claude answers, the site checks the remaining showtimes with the same filters and adds every one that fits. **Stop** ends that early. A group can split into parts, such as 2 and 3, with an area for each. Claude can let either part take the best seats. It fills in while Claude works. Tap a filter to change it, use × to remove it or **Add** for another. The results update without a model call, **Undo** takes a run of edits back, and Claude keeps to your edits in later messages.
 

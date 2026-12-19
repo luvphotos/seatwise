@@ -5,8 +5,11 @@ import { stepText } from "./chat-steps.mjs";
 import { calm, createReveal } from "./reveal.mjs";
 import { createTray } from "./filter-tray.js";
 import { editNote, same } from "./ai-filters.mjs";
+import { currentSearch, forgetChat, keepChat, maxTurns, pastChats } from "./chat-log.mjs";
 const $ = (id) => document.getElementById(id);
 const history = [];
+// The saved chat that new messages go into, once there is one.
+let chatId;
 const examples = [
   "4 center seats, no 3D",
   "Two in the center, three anywhere",
@@ -47,14 +50,15 @@ export function openChat({
   panel.id = "quickChat";
   panel.setAttribute("aria-label", "AI search");
   panel.innerHTML = `<div class="chatHead">
-   <div class="line"><span id="chatMovie"></span><button class="link" id="undoChat" title="Undo last chat search" hidden>Undo</button><button class="link" id="clearChat">Clear chat</button></div>
+   <div class="line"><span id="chatMovie"></span><button class="link" id="undoChat" title="Undo last chat search" hidden>Undo</button><button class="link" id="pastChats" aria-expanded="false" aria-controls="chatHistory">History</button><button class="link" id="clearChat">New chat</button></div>
    </div>
+   <section id="chatHistory" aria-label="Chat history" hidden></section>
    <div id="conversation" role="log" aria-live="polite"></div>
    <div class="chatFoot">
    <div id="chatExamples"></div>
    <form id="composer"><textarea rows="2" maxlength="600" required id="prompt" aria-label="Ask about movie seats" placeholder="Ask about movies or find seats…"></textarea>
    <button class="primary" id="fill" aria-label="Send message" title="Send message">${icon("arrow-up", 20)}</button></form>
-   <small>Sending a message shares recent chat, filters and sample results with Claude. Your manual search stays separate.</small>
+   <small>Sending a message shares recent chat, filters and sample results with Claude. Past chats are saved only on this device.</small>
    </div>`;
   $("panel").append(panel);
   const tray = createTray({
@@ -102,6 +106,7 @@ export function openChat({
     );
     $("chatMovie").title = $("chatMovie").textContent;
     clear.hidden = !history.length;
+    $("pastChats").hidden = !pastChats().length;
     $("chatExamples").hidden = history.length > 0;
   }
   // Each message and its answer share a section at least as tall as the
@@ -308,17 +313,81 @@ export function openChat({
     prompt.focus({ preventScroll: true });
   }
   $("undoChat").onclick = () => submit("Undo last change", { undo: true });
-  clear.onclick = () => {
+  // Leave the open chat, which is already saved, and show another or none.
+  function open(saved) {
     sweep?.abort();
+    tray.drop();
     clearAgent();
     history.length = 0;
+    if (saved) history.push(...saved.turns);
+    chatId = saved?.id;
     undo = proposal = undefined;
     displayed = [];
     base = undefined;
     prompt.value = "";
+    listChats(false);
     init();
     settleTray();
-  };
+    const want = currentSearch(saved?.brief, today);
+    if (want) {
+      const again = add(section, "button", "Show these results again", "chatSuggestion");
+      again.onclick = () => {
+        again.remove();
+        submit("Show these results again", { reopen: want });
+      };
+      settle();
+    }
+  }
+  clear.onclick = () => open();
+  function listChats(visible) {
+    const box = $("chatHistory");
+    box.hidden = !visible;
+    panel.toggleAttribute("data-history", visible);
+    $("pastChats").setAttribute("aria-expanded", visible);
+    $("pastChats").textContent = visible ? "Back to chat" : "History";
+    box.replaceChildren();
+    if (!visible) return;
+    const chats = pastChats();
+    for (const saved of chats) {
+      const row = add(box, "div", "", "pastChat");
+      const title = saved.turns.find((t) => t.role === "user")?.text ?? "Chat";
+      const main = add(row, "button", "", "pastChatOpen");
+      if (saved.id === chatId) main.setAttribute("aria-current", "true");
+      add(main, "strong", title);
+      add(
+        main,
+        "span",
+        (saved.movie ? saved.movie + " · " : "") +
+          new Date(saved.at).toLocaleString("en-US", {
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+          }),
+      );
+      main.onclick = () => (saved.id === chatId ? listChats(false) : open(saved));
+      const remove = add(row, "button", "", "pastChatDelete");
+      remove.innerHTML = icon("x", 15);
+      remove.title = "Delete chat";
+      remove.setAttribute("aria-label", "Delete chat: " + title);
+      remove.onclick = () => forget(saved.id);
+    }
+    if (chats.length > 1) {
+      const all = add(box, "button", "Delete all chats", "link");
+      all.onclick = () => {
+        if (all.dataset.sure) return forget();
+        all.dataset.sure = "true";
+        all.textContent = "Tap again to delete all " + chats.length + " chats";
+      };
+    }
+  }
+  function forget(id) {
+    forgetChat(id);
+    if (!id || id === chatId) open();
+    listChats(pastChats().length > 0);
+    caption();
+  }
+  $("pastChats").onclick = () => listChats($("chatHistory").hidden);
   for (const example of examples)
     add($("chatExamples"), "button", example).onclick = () => {
       prompt.value = example;
@@ -344,7 +413,7 @@ export function openChat({
   function occupy(controller) {
     busy = controller;
     panel.toggleAttribute("data-busy", !!busy);
-    clear.disabled = $("undoChat").disabled = !!busy;
+    clear.disabled = $("undoChat").disabled = $("pastChats").disabled = !!busy;
     const label = busy ? "Stop" : "Send message";
     send.innerHTML = busy
       ? '<svg aria-hidden="true" width="14" height="14" viewBox="0 0 14 14"><rect width="14" height="14" rx="3" fill="currentColor"/></svg>'
@@ -392,7 +461,17 @@ export function openChat({
     settle(true);
     const save = (role, text) => {
       history.push({ role, text });
-      if (history.length > 8) history.shift();
+      if (history.length > maxTurns) history.shift();
+      if (role === "user") return;
+      chatId ??= crypto.randomUUID();
+      keepChat({
+        id: chatId,
+        at: Date.now(),
+        // A plain question has no search, so no movie either.
+        movie: ((brief() && currentMovie()) || "").replace(/ \(\d{4}\)$/, ""),
+        turns: history,
+        brief: brief(),
+      });
     };
     let timer, response, reveal;
     const watch = () => {
@@ -436,6 +515,12 @@ export function openChat({
           ? await more(live)
           : command.undo
             ? await restore(undo, live)
+            : command.reopen
+              ? await restore({ brief: command.reopen }, live).catch((err) => {
+                  throw /^No showtimes fit/.test(err.message)
+                    ? Error("Those showtimes aren’t listed anymore. Ask for something new.")
+                    : err;
+                })
             : command.want
               ? await refine(command.want, live)
               : await apply(command.changes, live, exhaustive);
@@ -509,7 +594,7 @@ export function openChat({
         btn.onclick = () => submit(proposal.text, proposal);
       }
       if (search || matches.length)
-        results(search, matches, !command || !!command.want);
+        results(search, matches, !command || !!command.want || !!command.reopen);
       else if (unfinished && canLoad()) unfinished();
     } catch (err) {
       if (signal.aborted) return;
