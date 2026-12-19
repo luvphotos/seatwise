@@ -13,6 +13,7 @@ const kinds = {
   time: "Start time",
   format: "Format",
   theater: "Theater",
+  avoid: "Leave out a theater",
   party: "Seats",
   zone: "Where to sit",
   more: "More",
@@ -267,6 +268,7 @@ export function createTray({ icon, today, choices, run }) {
   const editors = {
     movie: (at) => many(at, "movies", choices().movies, "Movies"),
     theater: (at) => many(at, "theaters", choices().theaters, "Theaters"),
+    avoid: (at) => many(at, "avoid", choices().theaters, "Theaters to leave out"),
     format: (at) => many(at, "formats", choices().formats, "Formats"),
     dates: (at) => inputs(at, "date", [["start", "From"], ["end", "To"]]),
     time: (at) => inputs(at, "time", [["earliest", "Earliest"], ["latest", "Latest"]]),

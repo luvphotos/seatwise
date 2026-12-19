@@ -206,6 +206,7 @@ export function createAgent({
       candidates: [...ready, ...rest],
       shows: new Map(engine.candidates.map((s) => [s.id, s])),
       cache: old,
+      past: new Map([...(session?.past ?? []), ...(old ?? [])]),
       maps: new Map(),
       results: [],
       missing: 0,
@@ -259,10 +260,25 @@ export function createAgent({
     const films = (p) => p.movies ?? [p.movie];
     const same =
       !!previous && films(previous.p).some((m) => films(engine.p).includes(m));
-    const maps = same ? previous.maps : new Map();
+    // Everything loaded in this chat. The board only shows what the current
+    // search covers, but a later one can use the rest again.
+    const past = same
+      ? new Map([...(previous.past ?? []), ...previous.maps])
+      : new Map();
     // Seats sell between messages, so reload a chosen map that has aged.
     for (const { id } of chosen)
-      if (!(maps.get(id)?.checked > Date.now() / 1000 - 60)) maps.delete(id);
+      if (!(past.get(id)?.checked > Date.now() / 1000 - 60)) past.delete(id);
+    const candidates = [...engine.candidates];
+    if (same && !engine.searched) {
+      const ids = new Set(candidates.map((s) => s.id));
+      candidates.push(
+        ...previous.candidates.filter(
+          (s) => !ids.has(s.id) && films(engine.p).includes(s.movieTitle),
+        ),
+      );
+    }
+    const covered = new Set(candidates.map((s) => s.id));
+    const maps = new Map([...past].filter(([id]) => covered.has(id)));
     const known = new Map(
       [
         ...(same ? (previous.shows?.values() ?? previous.candidates) : []),
@@ -273,8 +289,10 @@ export function createAgent({
     );
     session = {
       ...engine,
+      candidates,
       shows: known,
       cache: same ? null : previous?.maps,
+      past,
       maps,
       results: [],
       missing: 0,
@@ -298,15 +316,16 @@ export function createAgent({
       ]),
     );
   }
-  // Claude can pick a card from the manual search that this chat hasn't
-  // checked itself. Bring its map along so the card still appears.
+  // Claude can pick a card from the manual search, or from earlier in the
+  // chat, that this search doesn't cover. Bring its map along.
   function adopt(id) {
     if (!session || session.maps.get(id)?.layout) return;
     const row = source().rows.find((r) => r.id === id);
-    if (!row?.map?.layout) return;
+    const map = session.past?.get(id) ?? row?.map;
     const show = session.shows.get(id) ?? row;
+    if (!map?.layout || !show) return;
     session.shows.set(id, show);
-    session.maps.set(id, row.map);
+    session.maps.set(id, map);
     if (!session.candidates.some((s) => s.id === id))
       session.candidates.push(show);
   }

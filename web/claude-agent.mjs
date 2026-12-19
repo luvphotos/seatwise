@@ -459,11 +459,14 @@ export function createTools({
   }
 
   // Named tests, so an empty result can say which requirement ruled it out.
-  function testsFor({ theaters, earliest, latest, formats, captions }) {
+  function testsFor({ theaters, avoid = [], earliest, latest, formats, captions }) {
     const names = theaters.map(normalize);
+    const out = avoid.map(normalize).filter(Boolean);
     return {
       theater: (s) =>
         !names.length || names.some((n) => normalize(s.name).includes(n)),
+      "the theaters left out": (s) =>
+        !out.some((n) => normalize(s.name).includes(n)),
       "start time": (s) =>
         (!earliest || s.time >= earliest) && (!latest || s.time <= latest),
       format: (s) => !formats.length || formats.some((f) => attributes(s).has(f)),
@@ -579,6 +582,10 @@ export function createTools({
       latest: text("latest"),
       formats,
       theaters: text("theater") ? [text("theater")] : [],
+      avoid: list("exclude_theaters")
+        .filter((t) => typeof t === "string")
+        .map((t) => t.trim())
+        .filter(Boolean),
       captions,
     };
     const tests = testsFor(want);
@@ -747,6 +754,7 @@ export function createTools({
           latest: "",
           formats: [],
           theaters: [],
+          avoid: [],
           captions: draft.hideOpenCaptions === false ? "include" : "hide",
         });
     const searched = seatFacts({ ...want, open: seats.open }, draft);
@@ -758,13 +766,20 @@ export function createTools({
     };
     // Other showtimes that fit stay queued for "Check more showtimes".
     const picked = new Set(chosen.map((s) => s.id));
+    const inScope = (s) =>
+      !lookups.length || lookups.some((f) => f.ids.has(s.id));
     const scope = [
       ...chosen,
       ...[...pool.values()].filter(
-        (s) => titles.has(s.movieTitle) && !picked.has(s.id),
+        (s) => titles.has(s.movieTitle) && !picked.has(s.id) && inScope(s),
       ),
     ];
-    const engine = investigator(rules, scope, brand);
+    const engine = {
+      ...investigator(rules, scope, brand),
+      // A new lookup replaces what the board covers. Without one, Claude is
+      // only looking closer at what's already there.
+      searched: lookups.length > 0,
+    };
     const results = await examine(engine, chosen, signal);
     signal?.throwIfAborted();
     brief = searched;

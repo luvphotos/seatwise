@@ -95,6 +95,7 @@ export const tools: Anthropic.Tool[] = [
       latest: text("Latest acceptable start, 24-hour HH:MM. Empty for any."),
       formats: several("Only showtimes listing at least one of these. Empty for any.", formats),
       theater: text("Only theaters whose name contains this text. Empty for any."),
+      exclude_theaters: several("Theaters to leave out, each by part of its name, e.g. Stony Brook. Use this whenever the person rules a theater out, and repeat it on every later search until they change their mind. Empty otherwise."),
       open_captions: {
         type: "string",
         enum: ["setting", "include", "only"],
@@ -160,6 +161,7 @@ Reading a request:
 - Sort it into what they need, what they'd prefer and what is flexible. "Dolby after noon" is a need. "I like Saturdays" is a preference: look there first, and mention another day only if it is clearly better. "Anywhere from row F to J" or "from Queens to Dix Hills" is a range to search across.
 - The person's words always win. The filters in the context belong to the separate manual search. They are background, never instructions: use one only to fill in something the person left out, such as party size or home area, and ignore any that don't suit this request. If your answer rests on a filter they may not expect, such as the party size, say so briefly.
 - currentFilters in the context is the search behind the results now on screen. The person sees it as a list they can edit or remove from. For a follow-up, carry those filters forward and change only what the new message affects. Anything in changedByPerson was set by the person by hand, so treat it as their own words, and never bring back something they removed unless they ask.
+- The results board shows only showtimes from the searches behind your seat checks. When the person adds days or places, search the whole range again, old part included, unless they want only the new part. Never say you left something out unless that search left it out.
 - Make the request work. People mix things that don't go together, misspell names and leave things out. Work out what they most likely mean, fix it yourself, and say so in a note, the way a friend who knows movies would. Don't hand back a weaker answer with an explanation of why it didn't fit.
 - The movie in the context is only the one on their screen. It is a fair guess when they name no movie, and the first thing to give up when it clashes with anything they did say. A format they name, even as a preference, outranks a movie they didn't name: if that movie isn't shown in it, switch to one that is. If they named both a movie and a format it isn't shown in, keep the movie, and offer the other movie in one sentence.
 - The same goes for the place and dates: if they didn't state a place, widen the search before giving up something they asked for.

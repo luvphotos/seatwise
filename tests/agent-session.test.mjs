@@ -144,3 +144,59 @@ test("the person can edit Claude's filters and take it back", async (t) => {
   assert.equal((await agent.restore({ brief: null }, signal)).matches, false);
   assert.equal(agent.brief(), null);
 });
+
+test("a follow-up clears cards its search no longer covers", async (t) => {
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json(raw, { headers: { "X-Checked": String(Date.now()) } }),
+  );
+  const shows = [
+    show(1, "Example"),
+    { ...show(2, "Example"), name: "AMC Loews Stony Brook 17" },
+    { ...show(3, "Example"), time: "13:00" },
+  ];
+  const agent = createAgent({
+    seed: () => structuredClone(filters),
+    source: () => ({ shows, key: "k", time: Date.now(), maps: new Map(), rows: [], stats: {} }),
+    brand: () => "Other",
+    today,
+    auditoriums: { ready: Promise.resolve(), apply() {} },
+    listingQuery: () => "k",
+    paint() {},
+    inspect() {},
+  });
+  const ask = (script) =>
+    agent.converse({
+      text: "x", history: [], displayed: [], signal: new AbortController().signal,
+      api: async () => {
+        const [name, input] = script.shift();
+        return Response.json({ content: [{ type: "tool_use", id: "t" + script.length, name, input }] });
+      },
+    });
+  const find = { start: today, end: today, movie: "Example", formats: [], areas: [], zip: "", radius: 0 };
+  // IDs follow start time, then theater name, so s3 is Cinema 1.
+  const check = { party: 2, zone: "center", show_map: false };
+  const ids = () => agent.top().map((r) => r.id).sort();
+  await ask([
+    ["find_showtimes", find],
+    ["check_seats", { ...check, showtimes: ["s1", "s2", "s3"] }],
+    ["show_results", { picks: ["s3.1"], reply: "Here." }],
+  ]);
+  assert.deepEqual(ids(), [id(1), id(2), id(3)]);
+  await ask([
+    ["find_showtimes", { ...find, earliest: "18:00", exclude_theaters: ["Stony Brook"] }],
+    ["check_seats", { ...check, showtimes: ["s3"] }],
+    ["show_results", { picks: ["s3.1"], reply: "Here." }],
+  ]);
+  assert.deepEqual(ids(), [id(1)]);
+  assert.deepEqual(agent.brief().avoid, ["Stony Brook"]);
+  assert.deepEqual([agent.progress().checked, agent.progress().total], [1, 1]);
+  // Looking closer without a new search keeps the board.
+  await ask([
+    ["check_seats", { ...check, party: 3, showtimes: ["s3"] }],
+    ["show_results", { picks: ["s3.1"], reply: "Here." }],
+  ]);
+  assert.deepEqual(ids(), [id(1)]);
+  // Taking the filter off brings the theater back.
+  await agent.refine({ ...agent.brief(), avoid: [] }, new AbortController().signal);
+  assert.deepEqual(ids(), [id(1), id(2)]);
+});

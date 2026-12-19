@@ -2,7 +2,7 @@ import { span } from "./chat-steps.mjs";
 
 // What Claude searched for, kept as one plain object the person can read and
 // change: movies, start, end, zip, radius, areas, earliest, latest, formats,
-// theaters and captions say which showtimes; party, zone, layouts, blocks,
+// theaters, avoid (theaters left out) and captions say which showtimes; party, zone, layouts, blocks,
 // skip, access and open say which seats.
 const zones = {
   center: "Center",
@@ -59,6 +59,8 @@ export function chips(f, today) {
     put("format:" + t, "format", "", t, without("formats", t), { format: t });
   for (const t of f.theaters)
     put("theater:" + t, "theater", "map-pin", t, without("theaters", t));
+  for (const t of f.avoid ?? [])
+    put("avoid:" + t, "avoid", "eye-off", "Not " + t, without("avoid", t));
   if (f.captions !== "hide")
     put(
       "captions",
@@ -145,6 +147,10 @@ export function combine(finds) {
     latest: all("latest").every(Boolean) ? all("latest").sort().at(-1) : "",
     formats: union("formats"),
     theaters: union("theaters"),
+    // Left out only if every lookup left it out.
+    avoid: (finds[0].avoid ?? []).filter((t) =>
+      finds.every((f) => f.avoid?.includes(t)),
+    ),
   };
 }
 
@@ -158,6 +164,7 @@ export function facts(f) {
     latest: f.latest,
     formats: f.formats,
     theaters: f.theaters,
+    excludedTheaters: f.avoid ?? [],
     openCaptions: f.captions,
     party: f.party,
     zone: f.zone === "custom" ? "painted" : f.zone,
@@ -174,6 +181,7 @@ export function facts(f) {
 export const factNames = {
   start: "dates", end: "dates", zip: "location", radius: "location", areas: "location",
   skip: "skipFrontRows", open: "keepOpen", access: "avoidAccessible", captions: "openCaptions",
+  avoid: "excludedTheaters",
 };
 
 // Check different days and theaters first, starting with the evening, instead
