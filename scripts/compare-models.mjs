@@ -19,6 +19,8 @@ const dry = process.argv.includes("--dry");
 const site = arg("site", "http://localhost:3000");
 const repeats = +arg("repeats", 2);
 const budget = +arg("budget", 5); // Dollars. Nothing new starts past this.
+const effort = arg("effort", "medium");
+const only = arg("only", ""); // Part of a chat name, such as Question.
 const models = arg("models", "claude-sonnet-5-5,claude-haiku-5-5").split(",");
 // Dollars per million tokens: input, output, cache write, cache read.
 const prices = {
@@ -97,7 +99,8 @@ const listingQuery = ({ areas, zip, radius, start, end }) =>
 const brand = (s) => s.name.match(/^(AMC|Regal|Cinemark|Alamo Drafthouse|Showcase|Harkins|Marcus|B&B|Landmark)\b/i)?.[0] || "Other";
 
 // Each check returns what went wrong, or nothing.
-const chat = (t) => [t.calls.length && "searched instead of answering", !t.reply && "no reply"];
+// Replying through show_results looks the same to the person.
+const chat = (t) => [t.calls.some((c) => c !== "show_results") && "searched instead of answering", !t.reply && "no reply"];
 const found = (t) => [!t.searched && "never checked seats", !t.matches.length && "no picks"];
 const every = (t, test, problem) => t.matches.some((m) => !test(m)) && problem;
 const has = (m, format) => [...(m.formats ?? []), m.format, m.amenities].join(" ").includes(format);
@@ -125,7 +128,7 @@ async function ask(model, messages, run) {
   const params = {
     model, max_tokens: 16000, cache_control: { type: "ephemeral" },
     system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-    tools, messages, output_config: { effort: "medium" },
+    tools, messages, output_config: { effort },
   };
   const started = performance.now();
   const message = dry ? pretend(messages) : await client.messages.stream(params).finalMessage();
@@ -187,7 +190,7 @@ async function play(model, [name, turns], round) {
 // Both models take each chat side by side, a few chats at a time.
 const jobs = [];
 for (let round = 1; round <= repeats; round++)
-  for (const c of chats) for (const m of models) jobs.push([m, c, round]);
+  for (const c of chats.filter(([name]) => name.includes(only))) for (const m of models) jobs.push([m, c, round]);
 const queue = jobs.values();
 await Promise.all(Array.from({ length: 4 }, async () => { for (const j of queue) await play(...j); }));
 
