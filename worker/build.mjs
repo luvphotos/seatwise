@@ -8,6 +8,7 @@ const dir = "dist";
 await mkdir(dir, { recursive: true });
 const targets = {
   bundle: true,
+  external: ["hall-sky.webp"],
   format: "esm",
   minify: true,
   target: "es2022",
@@ -16,7 +17,7 @@ const targets = {
 await Promise.all([
   build({
     ...targets,
-    entryPoints: ["web/main.js", "web/theme.js", "web/style.css", "web/home.css"],
+    entryPoints: ["web/main.js", "web/hall-3d.js", "web/theme.js", "web/style.css", "web/home.css", "web/theaters.css"],
     outdir: dir,
   }),
   build({
@@ -28,6 +29,7 @@ await Promise.all([
     "ny-areas.geojson",
     "icons.svg",
     "dune-standoff.webp",
+    "hall-sky.webp",
     "apple-touch-icon.png",
     "movieseats-share.jpg",
   ].map((file) => copyFile("web/" + file, dir + "/" + file)),

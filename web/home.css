@@ -632,9 +632,6 @@ body.browsing #quick {
   }
 }
 @media (max-width: 780px) {
-  header nav #theaterLink {
-    display: none;
-  }
   .browsing header nav #theaterLink {
     display: inline-flex;
     font-size: 13px;
@@ -729,9 +726,6 @@ body.browsing #quick {
   nav button svg {
     width: 19px;
     height: 19px;
-  }
-  .browsing nav #theaterLink {
-    display: none !important;
   }
   #homeDays {
     width: 100%;

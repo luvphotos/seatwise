@@ -1,6 +1,6 @@
 import { catalog } from "./room-catalog.mjs";
 
-function venueKey(name) {
+export function venueKey(name) {
   return name
     .toLowerCase()
     .replace(/\bloews\b/g, "")

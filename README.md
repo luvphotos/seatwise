@@ -14,6 +14,12 @@ The IMAX 70mm schedule includes only showings labeled IMAX 70mm. Opening Home re
 
 [Home](web/home.js) links to official trailers. Its large pictures come from [Disney](https://movies.disney.com/avengers-doomsday) and [Lionsgate](https://hungergames.movie/), plus `web/dune-standoff.webp` for Dune. A movie without wide artwork, or whose picture stops loading, uses its poster. Add artwork and trailers to `artwork` in `web/home.js`. The Rotten Tomatoes and Metacritic scores are a dated snapshot entered by hand, and each links to its source. Update the date alongside them, and check the release year on both pages because older films share some titles. Their names appear as text because Rotten Tomatoes asks sites to request permission before using its logos. Movies without verified scores still appear.
 
+## Theaters
+
+Open **Theaters** to browse by distance from a ZIP code or by name in your selected New York areas. Bookmark a theater to keep it in Favorites on this device. Choose a showtime to check a single seat map, or use **Compare seats** to search that theater for the movie.
+
+The [regional directory](web/ny-venues.mjs) adds borough and county labels and source-linked visiting tips. The [auditorium catalog](web/room-catalog.mjs) supplies screen measurements for selected rooms. Row scores estimate the view at the center of a row. Always check the live layout for a particular screening.
+
 ## Run MovieSeats
 
 [MovieSeats.app](https://movieseats.app/) runs on Cloudflare Workers. [worker/index.ts](worker/index.ts) serves the site and routes `/api/assistant` to [worker/assistant.ts](worker/assistant.ts). That file sets the model for Quick search, currently **Claude Sonnet 5.5** (`claude-sonnet-5-5`), and calls Anthropic directly.

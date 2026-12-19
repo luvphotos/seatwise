@@ -1,3 +1,4 @@
+import { venueRecords } from "./venue-records.mjs";
 import { dates, listings } from "./listings.mjs";
 import { areaSearch } from "./area-search.mjs";
 import { areaQueries } from "./areas.mjs";
@@ -15,9 +16,8 @@ async function get(path) {
 const center = (p) => p && [p.latitude, p.longitude];
 self.onmessage = async ({ data: key }) => {
   try {
-    const { zip, radius, start, end, areas, local, wide } = Object.fromEntries(
-      new URLSearchParams(key),
-    );
+    const { zip, radius, start, end, areas, local, wide, guide } =
+      Object.fromEntries(new URLSearchParams(key));
     const days = dates(start, end);
     if (areas) {
       const boundaries = fetch("/ny-areas.geojson").then((res) => {
@@ -29,13 +29,21 @@ self.onmessage = async ({ data: key }) => {
       const hub = wide
         ? get("place?zip=" + areaQueries(names)[0].zip).catch(() => null)
         : null;
-      const result = await areaSearch(names, days, local === "1", boundaries, get);
+      const result = await areaSearch(
+        names,
+        days,
+        local === "1",
+        boundaries,
+        get,
+        guide === "1",
+      );
       self.postMessage({ ...result, at: center((await hub)?.places?.[0]) });
       return;
     }
     const queue = days.entries(),
       results = [],
-      wider = [];
+      wider = [],
+      venues = [];
     const place = get("place?zip=" + zip).then((p) => {
       if (!p.places?.length) throw Error("Enter a valid US ZIP code.");
       return p.places[0];
@@ -47,11 +55,11 @@ self.onmessage = async ({ data: key }) => {
           place,
           get("day?" + new URLSearchParams({ zip, radius, date })),
         ]);
+        if (guide) venues[index] = venueRecords(day.theaters, p, +radius);
         results[index] = listings(day, p, +radius, date);
         // The same response covers at least 25 miles. Home names a movie's
         // best screen even when it's outside the chosen radius.
-        if (wide)
-          wider[index] = listings(day, p, Math.max(25, +radius), date);
+        if (wide) wider[index] = listings(day, p, Math.max(25, +radius), date);
       }
     };
     const [p] = await Promise.all([
@@ -62,6 +70,7 @@ self.onmessage = async ({ data: key }) => {
       place: p["place name"] + ", " + p["state abbreviation"] + " " + zip,
       shows: results.flat(),
       at: center(p),
+      ...(guide ? { venues: venues.flat() } : {}),
       ...(wide ? { formatMiles: formatDistances(wider.flat()) } : {}),
     });
   } catch (e) {
