@@ -1,7 +1,8 @@
 import { guideRows } from "./theater-guide.mjs";
 import { catalog } from "./room-catalog.mjs";
 import { viewReason, viewModes } from "./room-model.mjs";
-import { hallSeats, bestGroup, matchChart } from "./hall-model.mjs";
+import { hallSeats, matchChart } from "./hall-model.mjs";
+import { openSeats } from "./live-map.mjs";
 import { draw, bands, qualityBand, seatColors } from "./maps.js?v=5";
 
 const key = (r) => String(r.room ?? "imax");
@@ -19,7 +20,7 @@ export function roomLinks(v, esc, icon, compact = false) {
       (r) => `<a href="${base(v)}/${key(r)}">
  <div><strong>${label(r)}</strong> ${r.room ? badge(r) : ""}</div>
  <span>${size(r)} · ${r.seats} positions</span>
- ${r.geometry ? "<b>Find seats</b>" : ""}${icon("chevron-right", 17)}</a>`,
+ ${r.geometry ? "<b>Seat map</b>" : ""}${icon("chevron-right", 17)}</a>`,
     )
     .join("")}</div>
  ${compact ? `<a class="link" href="${base(v)}">View all auditoriums (${rooms.length}) ${icon("chevron-right", 15)}</a>` : ""}`;
@@ -66,7 +67,6 @@ export function showRooms({
   date,
   dates,
   showsOn,
-  party,
   link,
 }) {
   const r = v.rooms.find((p) => key(p) === id);
@@ -79,7 +79,7 @@ export function showRooms({
   if (!r) {
     const hero = v.rooms.find((p) => p.geometry);
     root.innerHTML = `<section class="vg ar">${crumbs}<h1>Auditoriums</h1><p>${esc(v.name)} · ${v.rooms.length} documented ${v.rooms.length === 1 ? "screen" : "screens"}</p>
- ${hero ? `<a class="arHero" href="${base(v)}/${key(hero)}"><div><b>ROOM ${hero.room} &nbsp; / &nbsp; SEAT MAP</b><h2>IMAX 70mm</h2><span>See the best seats ${icon("arrow-up-right", 18)}</span></div></a>` : ""}
+ ${hero ? `<a class="arHero" href="${base(v)}/${key(hero)}"><div><b>ROOM ${hero.room} &nbsp; / &nbsp; SEAT MAP</b><h2>IMAX 70mm</h2><span>View the seat map ${icon("arrow-up-right", 18)}</span></div></a>` : ""}
  ${roomLinks(v, esc, icon)}</section>`;
     return;
   }
@@ -87,7 +87,7 @@ export function showRooms({
   root.innerHTML = `<section class="vg ar">${crumbs}<p>${esc(v.name)}</p><h1>${heading}</h1>
  <div class="arFacts"><span><strong>${size(r)}</strong>Screen · ${r.screen.map((n) => Math.round(n * 3.281)).join(" × ")} ft</span><span><strong>${r.seats}</strong>Listed positions</span>${rows.length ? `<span><strong>${rows.length}</strong>Rows</span>` : ""}
  ${r.geometry ? "<span><strong>1.43:1</strong>IMAX 70mm capable</span><span><strong>Laser</strong>Digital IMAX</span>" : ""}</div>
- ${r.geometry ? viewer(date, dates, party()) : ""}
+ ${r.geometry ? viewer(date, dates) : ""}
  <div class="arColumns"><div>${rowGuide(rows)}</div><div>${compare(r, esc)}
  <section><h2>About the data</h2>
  ${
@@ -112,10 +112,7 @@ export function showRooms({
       esc,
       checkShowing,
       inspect,
-      date,
-      dates,
       showsOn,
-      party,
       link,
     });
 }
@@ -127,13 +124,6 @@ const dayName = (d) =>
     month: "short",
     day: "numeric",
   });
-const wishes = [
-  ["overall", "Best overall"],
-  ["comfort", "Easy on the neck"],
-  ["immersion", "Biggest picture"],
-  ["subtitles", "Reading subtitles"],
-  ["aisle", "End of a row"],
-];
 const options = (items, chosen) =>
   items
     .map(
@@ -141,29 +131,23 @@ const options = (items, chosen) =>
         `<option value="${value}" ${value === chosen ? "selected" : ""}>${text}</option>`,
     )
     .join("");
-function viewer(date, dates, party) {
+function viewer(date, dates) {
   return `<div class="arViewer"><div class="arStage"><div class="arPlan">
  <div class="arBar"><h2>Seat map</h2><div class="segments" role="group" aria-label="Map colors"><button data-heat="1">Seat quality</button><button data-heat="0">Availability</button></div></div>
  <div class="segments viewModes" role="group" aria-label="Heat map shows">${viewModes.map(([k, t]) => `<button data-mode="${k}">${t}</button>`).join("")}</div>
  <div class="map arMap"><canvas aria-label="Seat map for this auditorium. Use Go to a seat to look one up."></canvas></div>
  <div class="legend arKey"></div><p class="arNote" role="status"></p></div>
- <div class="arSide"><form class="arFinder"><h2>Find seats</h2>
- <div><label>Day<select name="day">${options(
+ <div class="arSide"><form class="arTimes"><h2>Showtime</h2>
+ <label>Day<select name="day">${options(
    dates.map((d) => [d, dayName(d)]),
    date,
  )}</select></label>
- <label>Seats<select name="count">${options(
-   Array.from({ length: 10 }, (_, i) => [i + 1, i + 1]),
-   Math.min(10, Math.max(1, party)),
- )}</select></label></div>
- <label>Showtime<select name="show"></select></label>
- <label>What matters most<select name="wish">${options(wishes)}</select></label>
- <button class="arSubmit">Find seats</button>
- <p class="arFeedback" role="status"></p><div class="arFound" hidden><span></span><button type="button" data-open>Open full seat map</button></div></form>
+ <label>Time<select name="show"></select></label>
+ <p class="arFeedback" role="status"></p><div class="arBook"></div></form>
  <form class="arGo"><input aria-label="Go to a seat" placeholder="Go to a seat, e.g. J21" maxlength="6" required><button>Go</button></form><div class="arInspect" aria-live="polite"></div>
  </div></div></div>`;
 }
-function mount(el, r, { v, esc, checkShowing, inspect, date, showsOn, link }) {
+function mount(el, r, { v, esc, checkShowing, inspect, showsOn, link }) {
   const controller = new AbortController();
   const imax = (s) => (s.formats ?? [s.format]).find((f) => /^IMAX\b/i.test(f));
   const $ = (s) => el.querySelector(".ar" + s);
@@ -184,7 +168,6 @@ function mount(el, r, { v, esc, checkShowing, inspect, date, showsOn, link }) {
     height: 0.72,
   }));
   let shows = [],
-    group = [],
     chart = null,
     live = null,
     selected = seats.findIndex((s) => s.id === "K21"),
@@ -207,140 +190,74 @@ function mount(el, r, { v, esc, checkShowing, inspect, date, showsOn, link }) {
     center();
   };
   input.oninput = () => input.setCustomValidity("");
-  const finder = $("Finder"),
-    fields = finder.elements,
+  const times = $("Times"),
+    fields = times.elements,
     say = (text) => ($("Feedback").textContent = text);
-  // Seats found for one showing say nothing about another.
-  function forget() {
-    live = chart = null;
-    group = [];
-    heat = true;
-    $("Found").hidden = true;
-    say("");
-  }
   function list(next) {
     shows = next.filter(imax);
-    fields.show.innerHTML =
-      (shows.length > 1 ? '<option value="any">Any showtime</option>' : "") +
-      shows
-        .map(
-          (s, i) =>
-            `<option value="${i}">${esc(s.displayTime)} · ${esc(film(s))} · ${esc(imax(s))}</option>`,
-        )
-        .join("");
-    fields.show.disabled = $("Submit").disabled = !shows.length;
-    if (!shows.length) {
-      fields.show.innerHTML = "<option>None left</option>";
-      say("No IMAX showtimes left this day. Try another day.");
-    }
+    fields.show.disabled = !shows.length;
+    fields.show.innerHTML = shows.length
+      ? '<option value="">Choose a time</option>' +
+        shows
+          .map(
+            (s, i) =>
+              `<option value="${i}">${esc(s.displayTime)} · ${esc(film(s))} · ${esc(imax(s))}</option>`,
+          )
+          .join("")
+      : "<option>None left</option>";
+    if (!shows.length) say("No IMAX showtimes left this day. Try another day.");
   }
   list(v.shows);
-  finder.onchange = async (e) => {
-    forget();
+  times.onsubmit = (e) => e.preventDefault();
+  // Only the latest choice counts if someone switches before a map arrives.
+  let turn = 0;
+  times.onchange = async (e) => {
+    const now = ++turn,
+      stale = () => closed || now !== turn;
+    live = chart = null;
+    heat = true;
+    say("");
+    $("Book").innerHTML = "";
     render();
-    if (e.target !== fields.day) return;
-    const day = fields.day.value;
-    fields.show.innerHTML = "<option>Loading…</option>";
-    fields.show.disabled = $("Submit").disabled = true;
-    try {
-      const next = await showsOn(day);
-      if (!closed && day === fields.day.value) {
-        date = day;
-        list(next);
-        render();
+    if (e.target === fields.day) {
+      const day = fields.day.value;
+      fields.show.innerHTML = "<option>Loading…</option>";
+      fields.show.disabled = true;
+      try {
+        const next = await showsOn(day);
+        if (!stale()) list(next);
+      } catch {
+        if (stale()) return;
+        fields.show.innerHTML = "<option>Unavailable</option>";
+        say("Couldn’t load that day. Choose another day, then try again.");
       }
-    } catch {
-      if (closed || day !== fields.day.value) return;
-      fields.show.innerHTML = "<option>Unavailable</option>";
-      say("Couldn’t load that day. Pick it again to retry.");
+      return;
     }
-  };
-  finder.onsubmit = async (e) => {
-    e.preventDefault();
-    if (finder.hasAttribute("aria-busy")) return;
-    const any = fields.show.value === "any",
-      count = +fields.count.value,
-      wish = fields.wish.value;
-    const choices = any ? shows : [shows[fields.show.value]];
-    forget();
-    render();
-    finder.setAttribute("aria-busy", "true");
-    for (const f of fields) f.disabled = true;
+    const show = shows[fields.show.value];
+    if (!show) return;
+    say("Loading the seat map…");
     try {
-      let best, other, failure, checked;
-      for (const [i, show] of choices.entries()) {
-        say(
-          any
-            ? `Checking showtime ${i + 1} of ${choices.length}…`
-            : "Checking open seats…",
-        );
-        let result;
-        try {
-          result = await checkShowing(show, controller.signal, {
-            includeUnmatched: true,
-          });
-        } catch (err) {
-          failure = err;
-          continue;
-        } finally {
-          if (closed) return;
-        }
-        const seen = matchChart(r, seats, result.map);
-        if (!seen) {
-          other ??= result;
-          continue;
-        }
-        const found = bestGroup(seats, wish, count, seen);
-        checked ??= { result, seen, show };
-        if (found && !(best?.found.value >= found.value))
-          best = { result, seen, show, found };
-      }
-      if (!best && !checked) {
-        if (!other) throw failure;
+      const result = await checkShowing(show, controller.signal);
+      if (stale()) return;
+      const seen = matchChart(r, seats, result.map);
+      if (!seen) {
         say(
           "This showing uses a different layout, so here’s its own seat map.",
         );
-        inspect(other);
+        inspect(result);
         return;
       }
-      const pick = best ?? checked;
-      live = pick.result;
-      chart = pick.seen;
-      group = best?.found.group ?? [];
-      $("Found").hidden = any && !best;
-      $("Found").firstElementChild.innerHTML = best ? link(best.show) : "";
-      if (best) {
-        selected = group[0];
-        const view = Math.min(
-          ...group.map((i) => seats[i].view.scores.overall),
-        );
-        say(
-          group.map((i) => seats[i].id).join(" + ") +
-            (count > 1 ? " are" : " is") +
-            ` open at ${best.show.displayTime}, view ${view}/100.` +
-            (view < 40
-              ? " That’s a poor view, but the best match left. Another day may be better."
-              : "") +
-            (failure ? " Some showtimes couldn’t be checked." : ""),
-        );
-      } else
-        say(
-          (count > 1
-            ? `No ${count} seats together${wish === "aisle" ? " at the end of a row" : ""}`
-            : "No open seats like that") +
-            (any ? " on this day" : "") +
-            (failure ? ", but some showtimes couldn’t be checked." : ".") +
-            (any
-              ? " Try another day or fewer seats."
-              : " Try another showtime or fewer seats."),
-        );
+      live = result;
+      chart = seen;
+      heat = false;
+      say(openSeats(result.map.layout.seats));
+      $("Book").innerHTML = link(show);
       render();
-      center();
     } catch {
-      if (!closed) say("Couldn’t check this showing. Please try again.");
-    } finally {
-      finder.removeAttribute("aria-busy");
-      for (const f of fields) f.disabled = false;
+      if (!stale()) {
+        fields.show.value = "";
+        say("Couldn’t load this showing. Please try again.");
+      }
     }
   };
   function details() {
@@ -374,7 +291,7 @@ function mount(el, r, { v, esc, checkShowing, inspect, date, showsOn, link }) {
       { map: { layout: { seats: plan } }, movieTitle: live?.movieTitle ?? "" },
       heat && mode,
       true,
-      group.map((i) => plan[i]),
+      [],
     );
     // Ring the seat whose details are showing.
     const spot = canvas.position?.(plan[selected]);
@@ -401,14 +318,13 @@ function mount(el, r, { v, esc, checkShowing, inspect, date, showsOn, link }) {
     $("Inspect").innerHTML = details();
     $("Note").textContent = live
       ? `${film(live)} · ${dayName(live.date)} · ${live.displayTime}`
-      : "How good the view is from every seat. Use Find seats to see what’s open.";
+      : "How good the view is from every seat. Pick a showtime to see what’s open.";
     const key = heat
       ? bands.map(({ name, color, min }, i) => [
           color,
           `${name} ${i ? min + "–" + (bands[i - 1].min - 1) : min + "+"}`,
         ])
       : [[seatColors.available, "Available"]];
-    if (group.length) key.unshift([seatColors.chosen, "Your seats"]);
     $("Key").innerHTML =
       key.map(([c, l]) => `<span style="--c:${c}">${l}</span>`).join("") +
       (chart ? `<i>${heat ? "Faded seats" : "The rest"} are taken</i>` : "");
@@ -437,7 +353,6 @@ function mount(el, r, { v, esc, checkShowing, inspect, date, showsOn, link }) {
     const b = e.target.closest("button");
     if (!b) return;
     const d = b.dataset;
-    if ("open" in d) return inspect(live);
     if (d.heat) heat = d.heat === "1";
     else if (d.mode) mode = d.mode;
     else return;

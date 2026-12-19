@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { catalog } from "../web/room-catalog.mjs";
-import { hallSeats, matchChart, bestGroup } from "../web/hall-model.mjs";
+import { hallSeats, matchChart } from "../web/hall-model.mjs";
+import { openSeats } from "../web/live-map.mjs";
 const room = catalog.find((p) => p.geometry);
 const seats = hallSeats(room);
 const chart = () => ({
@@ -28,39 +29,15 @@ test("availability requires matching room, position IDs and rows", () => {
   m.layout.seats.pop();
   assert.equal(matchChart(room, seats, m), null);
 });
-test("recommendations respect the showing, accessible positions and row boundaries", () => {
-  const m = chart(),
-    live = matchChart(room, seats, m);
-  for (const s of live.values()) s.status = "R";
-  for (const id of ["A1", "B35", "WC20", "M21"]) live.get(id).status = "A";
-  const ids = (...args) =>
-    bestGroup(seats, ...args)?.group.map((i) => seats[i].id);
-  assert.equal(ids("overall", 2, live), undefined);
-  live.get("B34").status = "A";
-  assert.deepEqual(ids("overall", 2, live), ["B35", "B34"]);
-  assert.equal(ids("overall", 3, live), undefined);
-  for (const strategy of [
-    "comfort",
-    "subtitles",
-    "overall",
-    "immersion",
-    "aisle",
-  ]) {
-    const s = seats[bestGroup(seats, strategy, 1, live).group[0]];
-    assert.ok(!s.wheelchair && !s.companion);
-    assert.equal(live.get(s.id).status, "A");
-  }
-});
-test("groups sit side by side in one row, and row end means the end", () => {
-  for (const count of [2, 5, 10]) {
-    const group = bestGroup(seats, "overall", count).group.map((i) => seats[i]);
-    assert.equal(group.length, count);
-    assert.equal(new Set(group.map((s) => s.i)).size, 1);
-    assert.ok(group.every((s, j) => !j || s.x - group[j - 1].x < 0.62));
-  }
-  const [first, last] = bestGroup(seats, "aisle", 2).group;
-  assert.ok(
-    seats[first - 1]?.i !== seats[first].i ||
-      seats[last + 1]?.i !== seats[last].i,
+test("the open seat count names wheelchair and companion seats", () => {
+  const seat = (status, type = "regular") => ({ status, type });
+  assert.equal(
+    openSeats([seat("R"), seat("R")]),
+    "No seats are open right now.",
+  );
+  assert.equal(openSeats([seat("A"), seat("R")]), "1 of 2 seats is open.");
+  assert.equal(
+    openSeats([seat("A"), seat("A", "wheelchair"), seat("A", "companion")]),
+    "3 of 3 seats are open, including 2 wheelchair or companion.",
   );
 });

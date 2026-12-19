@@ -891,7 +891,7 @@
 .arSide {
   min-width: 0;
 }
-.arFinder {
+.arTimes {
   display: grid;
   grid-template: none / minmax(0, 1fr);
   gap: 12px;
@@ -900,39 +900,16 @@
   margin-bottom: 18px;
   border-bottom: 1px solid var(--line);
 }
-.arFinder h2,
-.ar .arFinder p {
+.arTimes h2,
+.ar .arTimes p {
   margin: 0;
 }
-.arFinder > div:not(.arFound) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 84px;
-  gap: 10px;
-}
-.arViewer .arSubmit {
-  min-height: 44px;
-  font-size: 14px;
-  font-weight: 650;
-  background: var(--action);
-  color: var(--on-action);
-}
-.arFeedback:empty {
+.arFeedback:empty,
+.arBook:empty {
   display: none;
 }
 .ar .arFeedback {
   color: var(--ink);
-}
-.arFound {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-.arFound span:empty {
-  display: none;
-}
-.arFinder[aria-busy] {
-  opacity: 0.65;
 }
 .arGo {
   display: flex;

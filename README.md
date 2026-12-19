@@ -10,15 +10,15 @@ Home lists nearby movies for today, tomorrow, the weekend or the next seven days
 
 The location button in the top bar takes your current location, a ZIP code and radius, or New York areas. It sets the same location that the filters and AI search use. Until you choose one, Home shows only movies, formats and scores, and **Find seats** asks for it first. **Use my location** sends coordinates rounded to about a block, which OpenStreetMap turns into a ZIP code.
 
-The IMAX 70mm schedule includes only showings labeled IMAX 70mm. Opening Home requests listings, with no seat maps. **Check next** checks up to five maps in order and stops on a match. A missing map means availability is unknown.
+The IMAX 70mm schedule includes only showings labeled IMAX 70mm. Opening Home requests listings, with no seat maps. **View seats** opens that showing's map, even when it's sold out. A missing map means availability is unknown.
 
 [Home](web/home.js) links to official trailers. Its large pictures come from [Disney](https://movies.disney.com/avengers-doomsday) and [Lionsgate](https://hungergames.movie/), plus `web/dune-standoff.webp` for Dune. A movie without wide artwork, or whose picture stops loading, uses its poster. Add artwork and trailers to `artwork` in `web/home.js`. The Rotten Tomatoes and Metacritic scores are a dated snapshot entered by hand, and each links to its source. Update the date alongside them, and check the release year on both pages because older films share some titles. Their names appear as text because Rotten Tomatoes asks sites to request permission before using its logos. Movies without verified scores still appear.
 
 ## Theaters
 
-Open **Theaters** to browse by distance from a ZIP code or by name in your selected New York areas. Bookmark a theater to keep it in Favorites on this device. Choose a showtime to check a single seat map, or use **Compare seats** to search that theater for the movie.
+Open **Theaters** to browse by distance from a ZIP code or by name in your selected New York areas. Bookmark a theater to keep it in Favorites on this device. Choose a showtime to see its open seats, or use **Compare seats** to search that theater for the movie.
 
-The [regional directory](web/ny-venues.mjs) adds borough and county labels and source-linked visiting tips. The [auditorium catalog](web/room-catalog.mjs) supplies screen measurements for selected rooms. Lincoln Square's IMAX room has a seat map that scores the view from every seat. **Find seats** there checks live availability for a showtime or a whole day and marks the best seats together. Row scores estimate the view at the center of a row. Always check the live layout for a particular screening.
+The [regional directory](web/ny-venues.mjs) adds borough and county labels and source-linked visiting tips. The [auditorium catalog](web/room-catalog.mjs) supplies screen measurements for selected rooms. Lincoln Square's IMAX room has a seat map that scores the view from every seat. Choose a day and time there to see which seats are open. Showtimes on theater pages open the same kind of map. Row scores estimate the view at the center of a row. Always check the live layout for a particular screening.
 
 ## Run MovieSeats
 

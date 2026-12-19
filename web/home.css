@@ -793,19 +793,6 @@ body.browsing #quick {
     width: 35px;
   }
 }
-.filmChecks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
-  color: var(--muted);
-}
-.filmChecks button {
-  margin-bottom: 14px;
-  color: var(--blue);
-  background: var(--pale);
-  border: none;
-}
 @media (max-width: 350px) {
   nav button svg {
     display: block;

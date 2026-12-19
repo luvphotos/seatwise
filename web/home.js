@@ -92,12 +92,10 @@ export function createHome({
   modal,
   inspect,
   checkShowing,
-  groupLabel,
   located,
   askLocation,
   choose,
   locationName,
-  party,
   load,
   loadAround,
   captionAllowed,
@@ -358,15 +356,14 @@ export function createHome({
     }
   }
   function schedule(shows = current.imax) {
-    let limit = 5,
-      cursor = 0;
+    let limit = 5;
     $("filmTimes").innerHTML =
       shows
         .map(
           (s, i) => `<div class="filmRow">
       <strong>${new Date(s.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}<br>${esc(s.displayTime)}</strong>
       <div><b>${esc(title(s.movieTitle))}</b><small>${esc(s.name)}</small></div>
-      <button data-check="${i}">Check seats</button></div>`,
+      <button data-check="${i}">View seats</button></div>`,
         )
         .join("") ||
       "<p>No IMAX 70mm screenings listed for this area and date range.</p>";
@@ -379,80 +376,22 @@ export function createHome({
     reveal(limit);
     $("moreFilm").onclick = () => reveal(limit + 10);
     const signal = controller.signal;
-    const next = $("nextFilm");
-    next.hidden = !shows.length;
-    let running = false;
-    async function check(button) {
-      const index = Number(button.dataset.check);
-      button.onclick = () => run([button]);
-      button.textContent = "Checking…";
+    // Maps load only on request, one at a time. A sold-out map still opens.
+    $("filmTimes").onclick = async (e) => {
+      const button = e.target.closest("[data-check]");
+      if (!button) return;
+      buttons.forEach((b) => (b.disabled = true));
+      button.textContent = "Loading…";
       try {
-        const result = await checkShowing(shows[index], signal);
+        const result = await checkShowing(shows[+button.dataset.check], signal);
         if (signal.aborted) return;
-        if (!result) {
-          button.textContent = "No match · Retry";
-          return;
-        }
-        button.textContent = groupLabel(result) + " · View map";
-        const expires = Date.now() + 45000;
-        button.onclick = () =>
-          Date.now() < expires ? inspect(result) : run([button]);
-        return result;
+        button.textContent = "View seats";
+        inspect(result);
       } catch {
-        button.textContent = "Map unavailable · Retry";
-      }
-    }
-    // Check only on request. Stop at the first fit or after five maps.
-    async function run(batch, advance = false) {
-      if (running) return;
-      running = true;
-      const controls = [...buttons, next, $("moreFilm")];
-      controls.forEach((b) => (b.disabled = true));
-      const status = $("filmStatus");
-      status.textContent = "";
-      let count = 0;
-      try {
-        for (const button of batch) {
-          if (signal.aborted) return;
-          count++;
-          if (advance) cursor++;
-          const result = await check(button);
-          if (result && !signal.aborted) {
-            status.textContent =
-              "Found " +
-              groupLabel(result) +
-              " at " +
-              result.name +
-              " · " +
-              result.displayTime;
-            inspect(result);
-            return;
-          }
-        }
-        status.textContent =
-          "No matching seats confirmed across " +
-          plural(count, "showtime") +
-          ".";
+        button.textContent = "Couldn’t load · Retry";
       } finally {
-        controls.forEach((b) => (b.disabled = false));
-        running = false;
-        labelNext();
+        buttons.forEach((b) => (b.disabled = false));
       }
-    }
-    buttons.forEach((b) => {
-      b.onclick = () => run([b]);
-    });
-    function labelNext() {
-      const remaining = shows.length - cursor;
-      next.textContent = remaining
-        ? "Check next " + Math.min(5, remaining)
-        : "Check again";
-    }
-    labelNext();
-    next.onclick = () => {
-      if (cursor >= shows.length) cursor = 0;
-      reveal(cursor + 5);
-      run(buttons.slice(cursor, cursor + 5), true);
     };
   }
   function show() {
@@ -471,8 +410,8 @@ export function createHome({
       ${
         near
           ? `<section id="filmChart"><div class="homeHeading"><h2>IMAX <em>70mm</em></h2><button class="link" id="filmWeek">Next 7 days</button></div>
-        <p id="filmNote">In showtime order · Check for ${plural(party(), "seat")} using your seating preferences.</p>
-        <div class="filmChecks"><button id="nextFilm"></button><span id="filmStatus" role="status"></span></div><div id="filmTimes"></div><button class="link" id="moreFilm">More showtimes</button></section>
+        <p id="filmNote">Choose a showtime to see which seats are open.</p>
+        <div id="filmTimes"></div><button class="link" id="moreFilm">More showtimes</button></section>
       <section id="nearbyVenues"><div class="homeHeading"><h2>Top theaters near you</h2><button class="link" id="allVenues">View all</button></div>
         <p>Near ${esc(data.place || locationName())}</p><div id="venues"></div></section>`
           : ""
@@ -538,7 +477,7 @@ export function createHome({
       document.hidden ||
       !loadedAt ||
       document.querySelector("dialog[open]") ||
-      $("nextFilm")?.disabled ||
+      root.querySelector("#filmTimes button:disabled") ||
       $("homeQuery").value
     )
       return;

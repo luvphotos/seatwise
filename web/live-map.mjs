@@ -139,3 +139,18 @@ export async function loadMaps(ids, refresh, signal, receive) {
   }
   await Promise.all(Array.from({ length: Math.min(ids.length, 6) }, slot));
 }
+
+// How many seats are open, in words. Wheelchair and companion seats are
+// counted out because they aren't for everyone.
+export function openSeats(seats) {
+  const open = seats.filter((s) => s.status === "A");
+  if (!open.length) return "No seats are open right now.";
+  const access = open.filter((s) =>
+    ["wheelchair", "companion"].includes(s.type),
+  ).length;
+  return (
+    `${open.length} of ${seats.length} seats ${open.length === 1 ? "is" : "are"} open` +
+    (access ? `, including ${access} wheelchair or companion` : "") +
+    "."
+  );
+}

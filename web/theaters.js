@@ -28,7 +28,6 @@ export function createTheaters({
   checkShowing,
   inspect,
   locationName,
-  party,
   link,
 }) {
   const root = $("home");
@@ -221,7 +220,6 @@ export function createTheaters({
         inspect,
         date,
         dates,
-        party,
         link,
         showsOn: async (day) => {
           if (day === date) return v.shows;
@@ -279,7 +277,7 @@ export function createTheaters({
     button.disabled = true;
     status.textContent = "Loading the " + s.displayTime + " seat map…";
     try {
-      const result = await checkShowing(s, signal, { includeUnmatched: true });
+      const result = await checkShowing(s, signal);
       if (!button.isConnected || signal.aborted) return;
       status.textContent = "";
       inspect(result);
