@@ -3361,6 +3361,41 @@ button:disabled > .groupCheck {
     animation: shimmer 1.9s linear infinite;
   }
 }
+/* Results still being checked. The line above the board shimmers, and new
+   cards arrive one after another. */
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+@keyframes pulse-line {
+  from {
+    background-position: 120% 0;
+  }
+  to {
+    background-position: -20% 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card.arrive {
+    animation: arrive 0.42s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+    animation-delay: calc(var(--i, 0) * 90ms);
+  }
+  #progress[data-searching] {
+    background: linear-gradient(
+        90deg,
+        transparent 0%,
+        color-mix(in srgb, var(--ai) 35%, transparent) 50%,
+        transparent 100%
+      )
+      no-repeat;
+    background-size: 60% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    animation: pulse-line 1.6s linear infinite;
+  }
+}
 @keyframes rise {
   from {
     opacity: 0;
