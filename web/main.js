@@ -2801,7 +2801,7 @@ if (!sharedTab && !["#explore", "#saved"].includes(location.hash)) {
   $(inDirectory ? "theaterLink" : "homeLink").setAttribute("aria-current", "page");
   const createPage = inDirectory ? createTheaters : createHome;
   homepage = createPage({
-    icon, esc, title, today, modal, inspect, checkShowing, groupLabel,
+    icon, esc, title, today, modal, inspect, checkShowing, groupLabel, link,
     located: () => located, askLocation: openPlace, captionAllowed, choose: (selection) => enterSearch(false, selection),
     locationName: () => areas.length ? areaLabel(areas) : $("zip").value,
     party: () => +$("party").value,

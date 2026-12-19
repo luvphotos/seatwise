@@ -24,7 +24,11 @@ export function createHall(host, seats, select, hover, split) {
   key.position.set(-8, 22, 1);
   const rim = new T.DirectionalLight(0x81baff, 2.4);
   rim.position.set(8, 6, 22);
-  scene.add(ambient, key, rim);
+  // Light the screen throws on the seats when the room is dim.
+  const glow = new T.DirectionalLight(0xffffff, 0);
+  glow.position.set(0, 14, -6);
+  glow.target.position.set(0, 2, 20);
+  scene.add(ambient, key, rim, glow, glow.target);
   const screen = new T.Group();
   scene.add(screen);
   function block(w, h, d, x, y, z, color, group = scene, lit = false) {
@@ -37,16 +41,13 @@ export function createHall(host, seats, select, hover, split) {
     return mesh;
   }
   block(32, 24, 0.6, 0, 8.8, -0.38, 0x111522, screen);
-  block(30.8, 23, 0.04, 0, 8.8, -0.04, 0x06080f, screen, true);
+  const white = 0xf6f6f3;
+  const sheet = block(30.8, 23, 0.04, 0, 8.8, -0.04, white, screen, true);
   let closed = false,
     state;
-  const texture = new T.TextureLoader().load("hall-sky.webp", () => {
-    if (!closed) draw();
-  });
-  texture.colorSpace = T.SRGBColorSpace;
   const image = new T.Mesh(
     new T.PlaneGeometry(30.8, 21.5),
-    new T.MeshBasicMaterial({ map: texture }),
+    new T.MeshBasicMaterial({ color: white }),
   );
   image.position.y = 8.8;
   screen.add(image);
@@ -109,12 +110,15 @@ export function createHall(host, seats, select, hover, split) {
   for (const side of [-1, 1])
     part(0.07, 0.1, 0.56, 0.252 * side, 0.62, 0, 0, "base");
   part(0.58, 0.04, 0.82, 0, 0.04, 0, 0, "space");
-  const ring = new T.Mesh(
-    new T.TorusGeometry(0.38, 0.032, 8, 36),
-    new T.MeshBasicMaterial({ color: 0xffdf87 }),
-  );
-  ring.rotation.x = Math.PI / 2;
-  scene.add(ring);
+  // One ring over the selected seat, or one over each seat that was found.
+  const ringShape = new T.TorusGeometry(0.38, 0.032, 8, 36),
+    ringPaint = new T.MeshBasicMaterial({ color: 0xffdf87 });
+  const rings = Array.from({ length: 11 }, () => {
+    const ring = new T.Mesh(ringShape, ringPaint);
+    ring.rotation.x = Math.PI / 2;
+    scene.add(ring);
+    return ring;
+  });
   const dimensions = new T.Group();
   scene.add(dimensions);
   function caption(text, x, y, z) {
@@ -258,23 +262,27 @@ export function createHall(host, seats, select, hover, split) {
         state?.camera !== next.camera ||
         (next.camera === "seat" && state.selected !== next.selected);
       state = next;
-      const { light, ratio, selected, mode, measure } = state;
-      const s = seats[selected];
-      ring.position.set(s.x, s.y + 1.35, s.z);
-      ring.visible = state.camera !== "seat";
+      const { light, ratio, selected, mode, measure, group } = state;
+      const marked = [...new Set([selected, ...group])];
+      rings.forEach((ring, k) => {
+        const s = seats[marked[k]];
+        ring.visible = !!s && state.camera !== "seat";
+        if (s) ring.position.set(s.x, s.y + 1.35, s.z);
+      });
       dimensions.visible = measure;
-      ambient.intensity = light ? 0.34 : 2.2;
+      ambient.intensity = light ? 0.75 : 2.2;
       key.intensity = light ? 0.15 : 2.3;
-      rim.intensity = light ? 0.46 : 2.4;
-      const fraction = Math.min(1, 30.8 / ratio / 21.5);
-      image.scale.y = texture.repeat.y = fraction;
-      texture.offset.y = (1 - fraction) / 2;
+      rim.intensity = light ? 0.6 : 2.4;
+      glow.intensity = light ? 1.6 : 0;
+      // Wider pictures leave part of the screen unused, so show that part darker.
+      image.scale.y = Math.min(1, 30.8 / ratio / 21.5);
+      sheet.material.color.set(image.scale.y < 1 ? 0x8d8f95 : white);
       components.forEach((mesh, k) => {
         state.seats.forEach((seat, i) =>
           mesh.setColorAt(
             i,
             new T.Color(
-              i === selected
+              i === selected || group.includes(i)
                 ? "#ffbc49"
                 : i === state.pin
                   ? "#bda0ff"

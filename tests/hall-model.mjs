@@ -4,7 +4,7 @@ import { catalog } from "../web/room-catalog.mjs";
 import {
   hallSeats,
   matchChart,
-  bestPosition,
+  bestGroup,
   seatColor,
 } from "../web/hall-model.mjs";
 const room = catalog.find((p) => p.geometry);
@@ -41,9 +41,12 @@ test("recommendations respect the showing, accessible positions and row boundari
     live = matchChart(room, seats, m);
   for (const s of live.values()) s.status = "R";
   for (const id of ["A1", "B35", "WC20", "M21"]) live.get(id).status = "A";
-  assert.equal(bestPosition(seats, "pair", live), null);
+  const ids = (...args) =>
+    bestGroup(seats, ...args)?.group.map((i) => seats[i].id);
+  assert.equal(ids("overall", 2, live), undefined);
   live.get("B34").status = "A";
-  assert.equal(seats[bestPosition(seats, "pair", live)].id, "B35");
+  assert.deepEqual(ids("overall", 2, live), ["B35", "B34"]);
+  assert.equal(ids("overall", 3, live), undefined);
   assert.notEqual(
     seatColor(seats[0], "available", live),
     seatColor(seats[30], "available", live),
@@ -55,8 +58,21 @@ test("recommendations respect the showing, accessible positions and row boundari
     "immersion",
     "aisle",
   ]) {
-    const s = seats[bestPosition(seats, strategy, live)];
+    const s = seats[bestGroup(seats, strategy, 1, live).group[0]];
     assert.ok(!s.wheelchair && !s.companion);
     assert.equal(live.get(s.id).status, "A");
   }
+});
+test("groups sit side by side in one row, and row end means the end", () => {
+  for (const count of [2, 5, 10]) {
+    const group = bestGroup(seats, "overall", count).group.map((i) => seats[i]);
+    assert.equal(group.length, count);
+    assert.equal(new Set(group.map((s) => s.i)).size, 1);
+    assert.ok(group.every((s, j) => !j || s.x - group[j - 1].x < 0.62));
+  }
+  const [first, last] = bestGroup(seats, "aisle", 2).group;
+  assert.ok(
+    seats[first - 1]?.i !== seats[first].i ||
+      seats[last + 1]?.i !== seats[last].i,
+  );
 });

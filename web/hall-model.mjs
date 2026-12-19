@@ -68,34 +68,40 @@ export function matchChart(room, seats, map) {
   const chart = new Map(map.layout.seats.map((s) => [s.id, s]));
   return seats.every((s) => chart.get(s.id)?.index === s.i) ? chart : null;
 }
-export function bestPosition(seats, preference, chart) {
+// The best seats side by side in one row: their positions in `seats`, and how
+// good the worst of them is, to compare with another showing.
+// Without a chart this only compares views.
+export function bestGroup(seats, preference, count = 1, chart) {
+  const eligible = (s) =>
+    !s.wheelchair && !s.companion && (!chart || chart.get(s.id).status === "A");
+  const value = ({ view: { scores, span, side, tilt } }) =>
+    (preference === "comfort"
+      ? scores.neck - Math.abs(tilt) * 0.3
+      : preference === "immersion"
+        ? span + scores.neck * 0.45
+        : preference === "subtitles"
+          ? 100 - Math.abs(span - 57) - Math.abs(tilt)
+          : scores.overall) -
+    Math.abs(side) * 0.35;
   let best = null,
     high = -Infinity;
-  const eligible = (s) =>
-    s &&
-    !s.wheelchair &&
-    !s.companion &&
-    (!chart || chart.get(s.id).status === "A");
-  seats.forEach((s, i) => {
-    if (!eligible(s)) return;
-    const { scores, span, side, tilt } = s.view;
-    let value = scores.overall;
-    if (preference === "pair") {
-      const next = seats[i + 1];
-      if (!eligible(next) || next.i !== s.i || next.x - s.x > 0.62) return;
-      value = Math.min(value, next.view.scores.overall);
-    } else if (preference === "aisle") {
-      if (seats[i - 1]?.i === s.i && seats[i + 1]?.i === s.i) return;
-    } else if (preference === "comfort")
-      value = scores.neck - Math.abs(tilt) * 0.3;
-    else if (preference === "immersion") value = span + scores.neck * 0.45;
-    else if (preference === "subtitles")
-      value = 100 - Math.abs(span - 57) - Math.abs(tilt);
-    value -= Math.abs(side) * 0.35;
-    if (value > high) {
-      high = value;
-      best = i;
+  for (let i = 0; i + count <= seats.length; i++) {
+    const group = seats.slice(i, i + count),
+      row = group[0].i;
+    if (!group.every((s) => eligible(s) && s.i === row)) continue;
+    if (group.some((s, j) => j && s.x - group[j - 1].x > 0.62)) continue;
+    if (
+      preference === "aisle" &&
+      seats[i - 1]?.i === row &&
+      seats[i + count]?.i === row
+    )
+      continue;
+    // A group is only as good as its worst seat.
+    const worst = Math.min(...group.map(value));
+    if (worst > high) {
+      high = worst;
+      best = { group: group.map((_, j) => i + j), value: worst };
     }
-  });
+  }
   return best;
 }

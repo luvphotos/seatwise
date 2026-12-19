@@ -18,7 +18,7 @@ The IMAX 70mm schedule includes only showings labeled IMAX 70mm. Opening Home re
 
 Open **Theaters** to browse by distance from a ZIP code or by name in your selected New York areas. Bookmark a theater to keep it in Favorites on this device. Choose a showtime to check a single seat map, or use **Compare seats** to search that theater for the movie.
 
-The [regional directory](web/ny-venues.mjs) adds borough and county labels and source-linked visiting tips. The [auditorium catalog](web/room-catalog.mjs) supplies screen measurements for selected rooms. Row scores estimate the view at the center of a row. Always check the live layout for a particular screening.
+The [regional directory](web/ny-venues.mjs) adds borough and county labels and source-linked visiting tips. The [auditorium catalog](web/room-catalog.mjs) supplies screen measurements for selected rooms. Lincoln Square's IMAX room opens in 3D, where **Find seats** checks live availability for a showtime or a whole day and marks the best seats together. Row scores estimate the view at the center of a row. Always check the live layout for a particular screening.
 
 ## Run MovieSeats
 

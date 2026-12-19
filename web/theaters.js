@@ -28,6 +28,8 @@ export function createTheaters({
   checkShowing,
   inspect,
   locationName,
+  party,
+  link,
 }) {
   const root = $("home");
   const saved = stored("movieseats.venues", []);
@@ -218,6 +220,19 @@ export function createTheaters({
         checkShowing,
         inspect,
         date,
+        dates,
+        party,
+        link,
+        showsOn: async (day) => {
+          if (day === date) return v.shows;
+          const next = await load(day, day);
+          return (
+            buildDirectory({
+              ...next,
+              shows: next.shows.filter(captionAllowed),
+            }).find((t) => t.slug === v.slug)?.shows ?? []
+          );
+        },
       });
     else if (v) profile(v);
     else
