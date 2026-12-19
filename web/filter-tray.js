@@ -499,14 +499,14 @@ export function createTray({ icon, today, choices, run }) {
       if (!locked) label("Claude’s filters", note);
     },
     // Claude is working on them, so they can't be edited for now.
-    work(on) {
+    // Hold the filters while Claude reads a message. Say they are being set
+    // only once it starts a search, since many messages are just questions.
+    work(on, setting = on) {
       locked = on;
-      if (on) {
-        close();
-        label("Setting filters…");
-      }
+      if (on) close();
+      if (setting) label("Setting filters…");
       body.inert = on;
-      tray.classList.toggle("working", on);
+      tray.classList.toggle("working", setting);
     },
     drop: () => clearTimeout(timer),
     searching: (on) => tray.classList.toggle("searching", on),

@@ -41,7 +41,7 @@ const post = (body, headers = {}) =>
     headers: { origin, "Content-Type": "application/json", ...headers },
     body: typeof body === "string" ? body : JSON.stringify(body),
   });
-const opening = { role: "user", content: "<request>\n4 center seats\n</request>" };
+const opening = { role: "user", content: "<message>\n4 center seats\n</message>" };
 const thinking = { type: "thinking", thinking: "", signature: "sig" };
 const find = { type: "tool_use", id: "t1", name: "find_showtimes", input: { movie: "Dune" } };
 const result = { type: "tool_result", tool_use_id: "t1", content: "s1 · T1 · Sat 7 PM" };

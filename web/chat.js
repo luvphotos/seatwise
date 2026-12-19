@@ -184,7 +184,7 @@ export function openChat({
   }
   // After an answer, keep going through the showtimes its filters cover. The
   // chat stays free, and a new message takes over.
-  let sweep;
+  let sweep, resweep;
   async function finish(box, buttons) {
     const own = (sweep = new AbortController());
     const note = document.createElement("div");
@@ -272,7 +272,10 @@ export function openChat({
         every = add(box, "button", "Check all remaining");
       some.onclick = () => check();
       every.onclick = () => check(true);
-      if (all) finish(box, [some, every]);
+      if (all) {
+        resweep = () => finish(box, [some, every]);
+        resweep();
+      }
     }
     add(
       box,
@@ -354,6 +357,8 @@ export function openChat({
   };
   async function submit(text, direct) {
     if (!text || busy) return;
+    // A question leaves the results alone, so pick the check up again after it.
+    const unfinished = sweep && resweep;
     sweep?.abort();
     const command =
       direct ?? shortcut(text, { suggestion: proposal, undo, more: canLoad() });
@@ -381,7 +386,7 @@ export function openChat({
       command ? "Checking showtimes and seat maps…" : "Thinking…",
     );
     if (command) tray.searching(true);
-    else tray.work(true);
+    else tray.work(true, false);
     settle(true);
     const save = (role, text) => {
       history.push({ role, text });
@@ -457,6 +462,7 @@ export function openChat({
           onStep(name, input) {
             const { phase, doing, done, after } = stepText(name, input, today);
             working(true);
+            tray.work(true);
             work.say(phase);
             const finish = work.step(doing);
             return (output, failed) => {
@@ -502,6 +508,7 @@ export function openChat({
       }
       if (search || matches.length)
         results(search, matches, !command || !!command.want);
+      else if (unfinished && canLoad()) unfinished();
     } catch (err) {
       if (signal.aborted) return;
       if (newer) return section.remove();

@@ -298,7 +298,7 @@ test("the opening message separates context, chat and the request", () => {
   });
   assert.equal(
     text,
-    '<context>\n{"today":"2026-12-18"}\n</context>\n<recent_chat>\nuser: 4 seats\n</recent_chat>\n<request>\nthe second one\n</request>',
+    '<context>\n{"today":"2026-12-18"}\n</context>\n<recent_chat>\nuser: 4 seats\n</recent_chat>\n<message>\nthe second one\n</message>',
   );
 });
 

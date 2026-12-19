@@ -165,9 +165,9 @@ export function opening({ context, history = [], text }) {
     JSON.stringify(context).slice(0, 14000) +
     "\n</context>\n" +
     (chat ? "<recent_chat>\n" + chat.slice(0, 2500) + "\n</recent_chat>\n" : "") +
-    "<request>\n" +
+    "<message>\n" +
     text +
-    "\n</request>"
+    "\n</message>"
   );
 }
 
